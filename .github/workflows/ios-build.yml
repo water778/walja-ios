@@ -17,10 +17,12 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: '20'
-          cache: 'npm'
       
       - name: Install dependencies
         run: npm install
+      
+      - name: Add iOS platform
+        run: npx cap add ios
       
       - name: Sync Capacitor
         run: npx cap sync ios
@@ -34,6 +36,8 @@ jobs:
             -sdk iphoneos \
             -archivePath $PWD/build/App.xcarchive \
             archive \
+            CODE_SIGN_IDENTITY="" \
+            CODE_SIGNING_REQUIRED=NO \
             CODE_SIGNING_ALLOWED=NO
       
       - name: Upload archive

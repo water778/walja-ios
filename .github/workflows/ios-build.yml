@@ -1,4 +1,4 @@
-name: iOS Build
+name: iOS Build & Release
 
 on:
   push:
@@ -27,7 +27,23 @@ jobs:
       - name: Sync Capacitor
         run: npx cap sync ios
       
-      - name: Build iOS (unsigned)
+      - name: Install Apple certificate
+        if: ${{ secrets.APPLE_CERTIFICATE }}
+        uses: apple-actions/import-codesign-certs@v2
+        with:
+          p12-file-base64: ${{ secrets.APPLE_CERTIFICATE }}
+          p12-password: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+      
+      - name: Install provisioning profile
+        if: ${{ secrets.APPLE_PROVISIONING_PROFILE }}
+        uses: apple-actions/download-provisioning-profiles@v1
+        with:
+          bundle-id: app.walja.ios
+          issuer-id: ${{ secrets.APPSTORE_ISSUER_ID }}
+          api-key-id: ${{ secrets.APPSTORE_KEY_ID }}
+          api-private-key: ${{ secrets.APPSTORE_PRIVATE_KEY }}
+      
+      - name: Build IPA
         run: |
           cd ios/App
           xcodebuild -workspace App.xcworkspace \
@@ -36,12 +52,16 @@ jobs:
             -sdk iphoneos \
             -archivePath $PWD/build/App.xcarchive \
             archive \
-            CODE_SIGN_IDENTITY="" \
-            CODE_SIGNING_REQUIRED=NO \
-            CODE_SIGNING_ALLOWED=NO
+            CODE_SIGN_STYLE=Automatic \
+            DEVELOPMENT_TEAM=${{ secrets.APPLE_TEAM_ID }}
+          
+          xcodebuild -exportArchive \
+            -archivePath $PWD/build/App.xcarchive \
+            -exportPath $PWD/build \
+            -exportOptionsPlist ExportOptions.plist
       
-      - name: Upload archive
+      - name: Upload IPA
         uses: actions/upload-artifact@v4
         with:
-          name: ios-archive
-          path: ios/App/build/App.xcarchive
+          name: walja-ipa
+          path: ios/App/build/*.ipa

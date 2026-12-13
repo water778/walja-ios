@@ -1,0 +1,57 @@
+name: Walja simulator screenshots
+on:
+  push:
+    branches: [release/walja-testflight-20261213]
+    paths: [.github/workflows/walja-screens.yml]
+permissions:
+  contents: read
+jobs:
+  screenshots:
+    runs-on: macos-latest
+    timeout-minutes: 24
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Build iOS simulator app
+        run: |
+          set -euo pipefail
+          npm install
+          npx cap add ios
+          npx cap sync ios
+          xcodebuild -quiet -workspace ios/App/App.xcworkspace -scheme App -configuration Release -destination 'generic/platform=iOS Simulator' -derivedDataPath build CODE_SIGNING_ALLOWED=NO build
+      - name: Capture Walja on two devices
+        run: |
+          set -euo pipefail
+          mkdir screens
+          xcrun simctl list devices available
+          for kind in iPhone iPad; do
+            device=$(xcrun simctl list devices available -j | python3 -c '
+          import json, sys, re
+          data=json.load(sys.stdin)["devices"]
+          pattern=r"iPhone (17|16|15|14 Pro)( Pro)?$" if sys.argv[1]=="iPhone" else r"iPad (Pro|Air) 13-inch"
+          for os in sorted(data, reverse=True):
+              if "iOS-" not in os: continue
+              for d in data[os]:
+                  if re.match(pattern, d["name"]):
+                      print(d["udid"])
+                      sys.exit(0)
+          sys.exit(1)' "$kind")
+            xcrun simctl bootstatus "$device" -b
+            xcrun simctl install "$device" build/Build/Products/Release-iphonesimulator/App.app
+            xcrun simctl status_bar "$device" override --time '9:41' --batteryState charged --batteryLevel 100 || true
+            xcrun simctl launch "$device" app.walja.ios
+            sleep 18
+            xcrun simctl io "$device" screenshot --type=jpeg "screens/$kind.jpg"
+            sips -g pixelWidth -g pixelHeight "screens/$kind.jpg"
+            xcrun simctl shutdown "$device"
+          done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: walja-screens
+          path: screens/*.jpg
+          if-no-files-found: error

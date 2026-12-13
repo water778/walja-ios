@@ -14,7 +14,7 @@ workflows:
         XCODE_SCHEME: "App"
         APP_STORE_APPLE_ID: "6821987438"
       node: 22
-      xcode: latest
+      xcode: 26.6
     scripts:
       - name: Prepare Capacitor iOS workspace
         script: |
@@ -35,7 +35,12 @@ workflows:
       - name: Set up code signing
         script: xcode-project use-profiles
       - name: Build IPA
-        script: xcode-project build-ipa --workspace "$XCODE_WORKSPACE" --scheme "$XCODE_SCHEME"
+        script: |
+          set -euo pipefail
+          if ! xcode-project build-ipa --workspace "$XCODE_WORKSPACE" --scheme "$XCODE_SCHEME"; then
+            grep -hEi 'error:|fatal error|failed with|following build commands failed|sandbox:|requires a provisioning' /tmp/xcodebuild_logs/*.log | tail -40 || true
+            exit 1
+          fi
     artifacts:
       - build/ios/ipa/*.ipa
       - /tmp/xcodebuild_logs/*.log

@@ -297,7 +297,7 @@
     <div style="width: 48px; height: 48px; background: rgba(255,255,255,0.2); border-radius: 14px; display: grid; place-items: center; font-size: 24px;">💬</div>
     <div style="flex: 1;">
       <div style="font-weight: 700; font-size: 16px;">Beach Group</div>
-      <div style="font-size: 13px; opacity: 0.9; margin-top: 2px;">Chat with people currently at this beach</div>
+      <div style="font-size: 13px; opacity: 0.9; margin-top: 2px;">Local chat demo</div>
     </div>
     <div style="font-size: 20px; opacity: 0.8;">›</div>
   </div>
@@ -1949,19 +1949,18 @@
         const zoom = 14;
 
         const mapContainer = document.getElementById('beach-map');
+        if (!mapContainer) return;
         if (mapInstance) {
           mapInstance.remove();
           mapInstance = null;
         }
         mapContainer.innerHTML = '';
 
+        if (!window.L || !Number.isFinite(current?.lat) || !Number.isFinite(current?.lng)) {
+          mapContainer.textContent = !window.L ? 'Map offline' : 'Coordinates unavailable for this beach';
+          return;
+        }
         mapInstance = L.map('beach-map').setView(center, zoom);
-
-        const mapbox = L.tileLayer('https://api.mapbox.com/styles/v1/mapbox/outdoors-v12/tiles/{z}/{x}/{y}?access_token=YOUR_MAPBOX_TOKEN', {
-          attribution: '© Mapbox',
-          tileSize: 512,
-          zoomOffset: -1
-        });
 
         const osm = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
           attribution: '© OpenStreetMap'
@@ -1971,10 +1970,10 @@
           attribution: '© Esri'
         });
 
-        mapbox.addTo(mapInstance);
+        osm.addTo(mapInstance);
 
         L.control.layers({
-          "Mapbox Outdoors": mapbox,
+
           "OpenStreetMap": osm,
           "Satellite": satellite
         }).addTo(mapInstance);
@@ -2600,7 +2599,7 @@
       const bgTitle = document.querySelector('[onclick="openChat()"] div div:first-child');
       const bgSub = document.querySelector('[onclick="openChat()"] div div:last-child');
       if (bgTitle) bgTitle.textContent = t.beachGroup;
-      if (bgSub) bgSub.textContent = t.beachGroupSub;
+      if (bgSub) bgSub.textContent = t.beachGroupSub + " · Local demo";
       
       // Conditions
       const condTitle = document.querySelector('.section-title');
@@ -3575,7 +3574,15 @@
       selector.insertBefore(chip, addBtn);
     }
 
+    function eraseWaljaData() {
+      if (!confirm('Permanently erase all local Walja data, including reports and favorites?')) return;
+      Object.keys(localStorage).filter(k => k.startsWith('walja_')).forEach(k => localStorage.removeItem(k));
+      location.reload();
+    }
+
     function logout() {
+      localStorage.removeItem('walja_user');
+      localStorage.removeItem('walja_temp_photo');
       loggedIn = false;
       document.getElementById('login-gate').style.display = 'block';
       document.getElementById('chat-messages').style.display = 'none';
@@ -3780,6 +3787,11 @@
     }
 
     function getLatestReportSummary() {
+      const report = safeGetJSON('walja_reports').find(r => r.beach === currentBeach);
+      return report ? '<p>Latest local report • ' + sanitize(report.time) + '</p>' : '';
+    }
+
+    function openPartnerDashboard() {
       const bookings = safeGetJSON('walja_bookings');
       const businesses = safeGetJSON('walja_businesses');
       const pending = bookings.filter(b => b.status === 'demo_pending');
@@ -4119,7 +4131,7 @@
       const content = {
         parking: '<h3>Parking</h3><p>Public parking is available along Revere Beach Boulevard. Lots fill early on weekends and holidays. Live availability is not confirmed — check on arrival.</p>',
         hazards: '<h3>Hazards</h3><p>Rip currents are possible. Watch for uneven sand and rocks near the jetty. Always check posted notices and speak with lifeguards before entering the water. Not a swimming clearance.</p>',
-        safety: '<h3>Stay Safe</h3><p>Swim near lifeguards. Keep children close. Stay hydrated and reapply sunscreen. Walja shows official data only and never gives a binary “safe/unsafe” status.</p>',
+        safety: '<h3>Stay Safe</h3><p>Swim near lifeguards. Keep children close. Stay hydrated and reapply sunscreen. Walja includes unofficial information and never gives a binary “safe/unsafe” status.</p>',
         rentals: `<h3>Rentals</h3><p><strong>Umbrellas & chairs:</strong> Usually available at popular beaches near main entrances.<br><strong>Water sports:</strong> Jet ski, paddle boards, etc. often available in season.<br><br>Prices and availability change daily — confirm on site.</p>${getLatestReportSummary()}`,
         food: `<h3>Food & Dining</h3><p><strong>Restaurants & cafes:</strong> Common at main tourist beaches.<br><strong>Beach delivery:</strong> Available at some beaches from select vendors.<br><br>Always verify current service on site.</p>${getLatestReportSummary()}`,
         facilities: `<h3>Facilities</h3><p><strong>Toilets & Showers:</strong> Available at most organized/public beaches.<br><strong>Cleanliness:</strong> Varies — check community notes.<br><br>Report issues via Community Notes or the survey.</p>${getLatestReportSummary()}`,
@@ -4138,21 +4150,25 @@
           </div>
           <p style="font-size:13px;color:var(--muted);">Always supervise children closely. Conditions vary by beach.</p>`,
         depth: '<h3>Depth & Risks</h3><p><strong>Warning:</strong> The beach drops off quickly near the jetty and in some spots just beyond the shoreline.<br><strong>Not suitable for young children</strong> in deeper areas.<br><strong>Dangerous spots:</strong> Jetty rocks, sudden depth, possible rip currents.<br><br>Ask lifeguards before entering the water. Never assume the beginning of the beach is shallow.</p>',
-        sun: '<h3>Sun & Heat</h3><p><strong>Current UV: High (6)</strong><br>Apply broad-spectrum sunscreen (SPF 30+), reapply every 2 hours.<br><strong>Shade:</strong> Stay under umbrellas or trees during peak hours (11am–3pm).<br><strong>Hydration:</strong> Drink water regularly — even if you don’t feel thirsty.<br><strong>Time limit:</strong> Limit direct exposure; seek shade if you feel dizzy or overheated.<br><br>Heatstroke symptoms: confusion, hot skin, nausea — move to shade and call for help.</p>',
+        sun: '<h3>Sun & Heat</h3><p><strong>Check the local UV index</strong><br>Apply broad-spectrum sunscreen (SPF 30+), reapply every 2 hours.<br><strong>Shade:</strong> Stay under umbrellas or trees during peak hours (11am–3pm).<br><strong>Hydration:</strong> Drink water regularly — even if you don’t feel thirsty.<br><strong>Time limit:</strong> Limit direct exposure; seek shade if you feel dizzy or overheated.<br><br>Heatstroke symptoms: confusion, hot skin, nausea — move to shade and call for help.</p>',
         notes: `<h3>Community Notes</h3>
           <p style="font-size:13px;color:var(--muted);">Share what you see (cleanliness, hazards, tips, services...). ⚠️ Unofficial.</p>
           <textarea id="new-note" placeholder="Write your note about this beach..." style="width:100%;height:70px;margin:10px 0;padding:8px;border-radius:8px;border:1px solid #ddd;"></textarea>
           <button onclick="saveCommunityNote()" style="width:100%;padding:10px;background:#0D7377;color:white;border:0;border-radius:8px;font-weight:600;">Add Note</button>
           <div id="notes-list" style="margin-top:14px;max-height:200px;overflow-y:auto;"></div>`,
-        emergency: '<h3>Emergency</h3><p><strong>Call 911</strong> immediately for any serious incident.</p><p style="margin:12px 0"><strong>Drowning / near-drowning:</strong> Remove from water if safe, start CPR if trained, call 911.</p><p><strong>Missing child:</strong> Notify lifeguards and 911 immediately. Check water first. Use Beach Group chat if available.</p><p><strong>Fight / assault:</strong> Do not intervene if unsafe. Call 911, alert lifeguards.</p><p><strong>Heatstroke:</strong> Move to shade, cool with water, call 911.</p><p style="margin-top:16px;font-weight:600">You are not a first responder. Prioritize your safety and call professionals.</p><button style="margin-top:12px;width:100%;padding:14px;background:#E76F51;color:white;border:0;border-radius:12px;font-weight:700;cursor:pointer" onclick="alert(\'Calling 911 (demo)\')">📞 Call 911</button>',
+        emergency: '<h3>Emergency</h3><p>Use your phone to call the local emergency number immediately. In the United States call 911. Alert a lifeguard. This app cannot contact emergency services.</p>',
         standards: '<h3>Beach Safety Standards</h3><p><strong>Common Flag System:</strong></p><ul style="margin:8px 0 12px 20px;color:var(--muted)"><li>🟢 Green – Relatively calm</li><li>🟡 Yellow – Caution, possible currents</li><li>🔴 Red – High danger</li><li>🔴🔴 Double Red – No swimming</li><li>🟣 Purple – Marine life hazard (jellyfish, etc.)</li><li>Red + Yellow – Swim only between the flags (Australia, UK and others)</li></ul><p><strong>Lifeguards:</strong> Authorized / patrolled beaches usually have trained lifeguards during the swimming season.</p><p><strong>Water Quality:</strong> Many countries (including Algeria via INSP) publish lists of beaches approved for swimming based on bacterial levels.</p><p style="margin-top:12px;font-size:13px;color:var(--muted)">Standards differ by country. Always follow local signs, flags, and lifeguards on site. Walja shows general information only.</p>',
         map: '<h3>Beach Map</h3><div id="beach-map" style="height:320px;border-radius:12px;margin-top:8px;"></div><p style="margin-top:10px;font-size:13px;color:var(--muted)">Interactive map powered by Leaflet + OpenStreetMap. Markers show selected beaches.</p>',
         terms: `<h3>${(translations[currentLang]||{}).termsTitle||'Terms of Use & Disclaimer'}</h3><p>${(translations[currentLang]||{}).termsBody||'Walja provides general information about beach conditions for informational purposes only.'}</p><p style="margin-top:12px;font-weight:600">${(translations[currentLang]||{}).termsAgree||'By continuing to use Walja you agree to these terms.'}</p>`,
         forecast: '<h3>Open-Meteo</h3><p>' + (weatherSummary || (currentLang==='ar'?'الطقس غير متاح':'Weather unavailable')) + '</p>',
         alerts: currentLang === 'ar' ? '<h3>التنبيهات</h3><p>التنبيهات الرسمية المباشرة غير متاحة هنا. تحقق من السلطات المحلية واللافتات وتعليمات المنقذين.</p>' : '<h3>Alerts</h3><p>Official alerts are not monitored here. Check local advisories, posted warnings and lifeguard instructions.</p>',
-        beaches: '<h3>Beaches</h3><p>Currently showing Revere Beach. More beaches (Crane, Hampton, and Algerian beaches) can be added. Select from the Beach Group to switch.</p>',
+        beaches: '<h3>Beaches</h3><button onclick="closeModal(); document.getElementById(&quot;beach-search&quot;).focus()">Find a beach</button>',
+        privacy: `<h3>Walja Privacy</h3><p>Profile details, optional photo, favorites, notes, reports and demo requests are stored on this device. Chat is local. Bookings and payments are simulated.</p>
+          <p>Open-Meteo receives beach coordinates for weather. Map providers receive tile requests. Unsplash and unpkg serve images and scripts. These services can receive your IP address and request information. Sharing and external links use the services you choose.</p>
+          <p>Local data remains until erased or app storage is removed. Erasing here does not remove information shared elsewhere.</p>
+          <button onclick="eraseWaljaData()">Erase Walja data on this device</button>`,
         profile: `<h3>Profile</h3>
-          <div id="profile-content"></div>
+          <div id="profile-content"></div><button onclick="openModal('privacy')">Privacy &amp; data</button>
           <p style="margin-top:16px"><button onclick="logout(); closeModal();" style="padding:10px 16px; background:#0D7377; color:white; border:0; border-radius:10px; cursor:pointer;">Log out of Beach Group</button></p>`,
       };
       body.innerHTML = content[type] || '<h3>Info</h3><p>More details coming soon.</p>';

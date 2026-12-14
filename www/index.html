@@ -2922,7 +2922,16 @@
       }
       
       const emoji = getWeatherEmoji(weather.code);
-      weatherRow.innerHTML = `${emoji} ${temp}${unit} | <span style="font-size:10px;opacity:0.8;">Open-Meteo</span>`;
+      let weatherText = `${emoji} ${temp}${unit}`;
+      if (weather.seaTemp) {
+        const seaUnit = isUSA ? '°F' : '°C';
+        const seaDisplay = isUSA ? Math.round(weather.seaTemp * 9/5 + 32) : weather.seaTemp;
+        weatherText += ` | 🌊 ${seaDisplay}${seaUnit}`;
+      }
+      if (weather.waveHeight) {
+        weatherText += ` | 📏 ${weather.waveHeight}m`;
+      }
+      weatherRow.innerHTML = `${weatherText} <span style="font-size:10px;opacity:0.8;">Open-Meteo</span>`;
       
       const cards = document.querySelectorAll('.cond-card');
       if (cards.length >= 3) {
@@ -3623,14 +3632,33 @@
     async function fetchBeachWeather(lat, lng) {
       if (!lat || !lng) return null;
       try {
-        const url = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lng}&current=temperature_2m,weather_code,wind_speed_10m&timezone=auto`;
-        const res = await fetch(url);
-        const data = await res.json();
-        const cur = data.current;
+        const weatherUrl = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lng}&current=temperature_2m,weather_code,wind_speed_10m&timezone=auto`;
+        const marineUrl = `https://marine-api.open-meteo.com/v1/marine?latitude=${lat}&longitude=${lng}&current=sea_surface_temperature,wave_height`;
+        
+        const [weatherRes, marineRes] = await Promise.all([
+          fetch(weatherUrl),
+          fetch(marineUrl).catch(() => null)
+        ]);
+        
+        const weatherData = await weatherRes.json();
+        const cur = weatherData.current;
+        
+        let seaTemp = null;
+        let waveHeight = null;
+        if (marineRes && marineRes.ok) {
+          const marineData = await marineRes.json();
+          if (marineData.current) {
+            seaTemp = marineData.current.sea_surface_temperature;
+            waveHeight = marineData.current.wave_height;
+          }
+        }
+        
         return {
           temp: Math.round(cur.temperature_2m),
           wind: Math.round(cur.wind_speed_10m),
-          code: cur.weather_code
+          code: cur.weather_code,
+          seaTemp: seaTemp ? Math.round(seaTemp) : null,
+          waveHeight: waveHeight ? waveHeight.toFixed(1) : null
         };
       } catch (e) {
         return null;

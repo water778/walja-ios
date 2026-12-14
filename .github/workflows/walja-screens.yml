@@ -7,6 +7,10 @@ permissions:
   contents: read
 jobs:
   screenshots:
+    strategy:
+      fail-fast: false
+      matrix:
+        device: [iPhone, iPad]
     runs-on: macos-latest
     timeout-minutes: 24
     steps:
@@ -19,6 +23,12 @@ jobs:
       - name: Build iOS simulator app
         run: |
           set -euo pipefail
+          node <<'NODE'
+          const html = require('fs').readFileSync('www/index.html','utf8');
+          const scripts = [...html.matchAll(/<script[^>]*>([\s\S]*?)<\/script>/gi)].map(x=>x[1]).filter(x=>x.trim());
+          if (!scripts.length || /No active official alerts|Waves 2–4 ft/.test(html)) process.exit(1);
+          for (const script of scripts) new (require('vm').Script)(script);
+          NODE
           npm install
           npx cap add ios
           npx cap sync ios
@@ -28,7 +38,7 @@ jobs:
           set -euo pipefail
           mkdir screens
           xcrun simctl list devices available
-          for kind in iPhone iPad; do
+          for kind in ${{ matrix.device }}; do
             device=$(xcrun simctl list devices available -j | python3 -c '
           import json, sys, re
           data=json.load(sys.stdin)["devices"]
@@ -44,7 +54,7 @@ jobs:
             xcrun simctl install "$device" build/Build/Products/Release-iphonesimulator/App.app
             xcrun simctl status_bar "$device" override --time '9:41' --batteryState charged --batteryLevel 100 || true
             xcrun simctl launch "$device" app.walja.ios
-            sleep 18
+            sleep 30
             xcrun simctl io "$device" screenshot --type=jpeg "screens/$kind.jpg"
             sips -g pixelWidth -g pixelHeight "screens/$kind.jpg"
             xcrun simctl shutdown "$device"
@@ -52,6 +62,6 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: walja-screens
+          name: walja-screens-${{ matrix.device }}
           path: screens/*.jpg
           if-no-files-found: error

@@ -2922,7 +2922,7 @@
       }
       
       const emoji = getWeatherEmoji(weather.code);
-      weatherRow.innerHTML = `${emoji} ${temp}${unit} | Live`;
+      weatherRow.innerHTML = `${emoji} ${temp}${unit} | <span style="font-size:10px;opacity:0.8;">Open-Meteo</span>`;
       
       const cards = document.querySelectorAll('.cond-card');
       if (cards.length >= 3) {

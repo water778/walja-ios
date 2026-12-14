@@ -2,7 +2,7 @@ name: Walja simulator screenshots
 on:
   push:
     branches: [release/walja-testflight-20261213]
-    paths: [.github/workflows/walja-screens.yml]
+    paths: [.github/workflows/walja-screens.yml, www/index.html]
 permissions:
   contents: read
 jobs:
@@ -27,6 +27,10 @@ jobs:
           const html = require('fs').readFileSync('www/index.html','utf8');
           const scripts = [...html.matchAll(/<script[^>]*>([\s\S]*?)<\/script>/gi)].map(x=>x[1]).filter(x=>x.trim());
           if (!scripts.length || /No active official alerts|Waves 2–4 ft/.test(html)) process.exit(1);
+          if (/YOUR_MAPBOX_TOKEN|Calling 911 \(demo\)/.test(html)) throw Error('Placeholder in release');
+          for (const name of ['openPartnerDashboard','getLatestReportSummary','eraseWaljaData']) {
+            if (!html.includes('function '+name+'(')) throw Error('Missing '+name);
+          }
           for (const script of scripts) new (require('vm').Script)(script);
           NODE
           npm install

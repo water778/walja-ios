@@ -223,9 +223,22 @@
   .modal-content h3 { margin-bottom: 12px; color: var(--teal); }
   .modal-content p { color: var(--muted); line-height: 1.5; margin-bottom: 16px; }
   .close-modal { float: right; background: none; border: 0; font-size: 24px; cursor: pointer; }
+
+  /* Keep scrolling content clear of iOS system controls and the app tabs. */
+  body { padding-top: env(safe-area-inset-top,0px); padding-bottom: 0; }
+  .walja-scroll { height: calc(100vh - env(safe-area-inset-top,0px) - 82px - env(safe-area-inset-bottom,0px)); height: calc(100dvh - env(safe-area-inset-top,0px) - 82px - env(safe-area-inset-bottom,0px)); overflow-y:auto; padding-bottom:24px; }
+  .nav { z-index:110; max-width:inherit; height:calc(82px + env(safe-area-inset-bottom,0px)); }
+  .chat-panel { padding-top:env(safe-area-inset-top,0px); padding-bottom:env(safe-area-inset-bottom,0px); }
+  .chat-fab, .cond-card .bar { display:none; }
+  .modal-content { max-height:calc(90vh - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px)); overflow-y:auto; }
+  .conditions { grid-template-columns:repeat(3,minmax(0,1fr)); }
+  .cond-card { overflow-wrap:anywhere; }
+  .cond-card .value { font-size:16px; }
+  @media (max-width:480px){.hero{height:clamp(154px,21vh,207px)} }
 </style>
 </head>
 <body>
+  <main class="walja-scroll" id="beach-scroll">
   <header>
     <div class="logo-row">
       <div class="logo-icon">☀️🌊</div>
@@ -243,7 +256,7 @@
     <div class="hero-content">
       <h2 id="beach-name" style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">Revere Beach <span id="fav-btn" onclick="toggleFavorite()" ondblclick="openFavorites()" style="cursor:pointer; font-size:24px; background:rgba(255,255,255,0.2); border-radius:50%; width:36px; height:36px; display:inline-flex; align-items:center; justify-content:center;" title="Double-tap to view favorites">🤍</span></h2>
       <div class="loc" id="beach-loc">🇺🇸 United States • Revere, MA</div>
-      <div class="weather-row">☀️ 72°F | Sunny</div>
+      <div class="weather-row">…</div>
     </div>
     <div class="badge">
       <div class="palm">🌴</div>
@@ -298,28 +311,28 @@
 
   <div class="section-title">
     BEACH CONDITIONS
-    <a onclick="openModal('forecast')">View full forecast ›</a>
+    <a onclick="openModal('forecast')">Weather details ›</a>
   </div>
   <div class="conditions">
     <div class="cond-card">
       <div class="icon">🌊</div>
       <div class="label">SURF</div>
-      <div class="value">Moderate</div>
-      <div class="sub">Waves 2–4 ft</div>
+      <div class="value">—</div>
+      <div class="sub">—</div>
       <div class="bar"><span></span></div>
     </div>
     <div class="cond-card uv">
       <div class="icon">☀️</div>
       <div class="label">UV INDEX</div>
-      <div class="value">6</div>
-      <div class="sub">High</div>
+      <div class="value">—</div>
+      <div class="sub">—</div>
       <div class="bar"><span></span></div>
     </div>
     <div class="cond-card">
       <div class="icon">💨</div>
       <div class="label">WIND</div>
-      <div class="value">Light</div>
-      <div class="sub">NE 8 mph</div>
+      <div class="value">—</div>
+      <div class="sub">—</div>
       <div class="bar"><span></span></div>
     </div>
   </div>
@@ -448,6 +461,7 @@
     By using this app you agree to these terms. <a href="#" onclick="openModal('terms'); return false;" style="color: var(--teal); text-decoration: none; font-weight: 600;">Read full Terms</a>
   </div>
 
+  </main>
   <button class="chat-fab" onclick="openChat()" aria-label="Open beach group chat">💬</button>
 
   <div class="chat-panel" id="chat-panel">
@@ -2016,7 +2030,7 @@
         beachGroup: "Beach Group",
         beachGroupSub: "Chat with people currently at this beach",
         beachConditions: "BEACH CONDITIONS",
-        viewForecast: "View full forecast ›",
+        viewForecast: "Weather details ›",
         surf: "SURF",
         uvIndex: "UV INDEX",
         wind: "WIND",
@@ -2901,41 +2915,29 @@
       el.innerHTML = items.length ? `<span style="background:#f0f9f9; padding:6px 12px; border-radius:20px; font-size:12px;">${t.title}: ${items.join(' • ')}</span>` : '';
     }
 
+    let weatherGeneration = 0;
+    let weatherSummary = '';
     async function updateMainWeather(beach) {
-      const weatherRow = document.querySelector('.weather-row');
-      if (weatherRow) weatherRow.innerHTML = '⏳ Loading...';
-      
-      const coords = getCoordsForBeach(beach);
-      const weather = await fetchBeachWeather(coords.lat, coords.lng);
-      
-      if (!weather || !weatherRow) {
-        if (weatherRow) weatherRow.innerHTML = '☀️ Weather unavailable';
-        return;
-      }
-      
-      const isUSA = (beach.loc || '').includes('USA') || (beach.loc || '').includes('United States');
-      let temp = weather.temp;
-      let unit = '°C';
-      if (isUSA) {
-        temp = Math.round(temp * 9/5 + 32);
-        unit = '°F';
-      }
-      
-      const emoji = getWeatherEmoji(weather.code);
-      weatherRow.innerHTML = `${emoji} ${temp}${unit} | Live`;
-      
+      const seq = ++weatherGeneration;
+      const row = document.querySelector('.weather-row');
       const cards = document.querySelectorAll('.cond-card');
-      if (cards.length >= 3) {
-        const surfVal = cards[0].querySelector('.value');
-        const surfSub = cards[0].querySelector('.sub');
-        if (surfVal) surfVal.textContent = weather.wind > 25 ? 'Rough' : weather.wind > 15 ? 'Moderate' : 'Calm';
-        if (surfSub) surfSub.textContent = weather.wind > 15 ? 'Windy conditions' : 'Light waves';
-
-        const windVal = cards[2].querySelector('.value');
-        const windSub = cards[2].querySelector('.sub');
-        if (windVal) windVal.textContent = weather.wind > 20 ? 'Strong' : weather.wind > 10 ? 'Moderate' : 'Light';
-        if (windSub) windSub.textContent = `${weather.wind} km/h`;
+      function showValue(i, value, detail) {
+        cards[i].querySelector('.value').textContent = value;
+        cards[i].querySelector('.sub').textContent = detail;
       }
+      weatherSummary = '';
+      row.textContent = '…';
+      showValue(0, '—', currentLang === 'ar' ? 'غير متاح' : 'No data');
+      showValue(1, '—', '');
+      showValue(2, '—', '');
+      const w = await fetchBeachWeather(beach.lat, beach.lng);
+      if (seq !== weatherGeneration) return;
+      if (!w) { row.textContent = currentLang === 'ar' ? 'الطقس غير متاح' : 'Weather unavailable'; return; }
+      const temp = /USA|United States/.test(beach.loc || '') ? Math.round(w.temp*9/5+32)+'°F' : w.temp+'°C';
+      row.textContent = getWeatherEmoji(w.code)+' '+temp+' · Open-Meteo · '+w.time;
+      showValue(1, w.uv === null ? '—' : w.uv, '');
+      showValue(2, w.wind, 'km/h');
+      weatherSummary = temp+' · '+w.wind+' km/h · Open-Meteo · '+w.time;
     }
 
     function openConcierge() {
@@ -3145,6 +3147,7 @@
         const flag = flags[country] || '🏖️';
         document.getElementById('beach-loc').innerHTML = flag + ' ' + country + ' • ' + found.loc;
         currentBeach = found.name;
+        document.getElementById('beach-scroll').scrollTop = 0;
         found.countryLaw = countryLaws[country] || countryLaws['default'];
         found.culture = countryCulture[country] || countryCulture['default'];
         found.services = countryServices[country] || countryServices['default'];
@@ -3621,16 +3624,18 @@
     }
 
     async function fetchBeachWeather(lat, lng) {
-      if (!lat || !lng) return null;
+      if (!Number.isFinite(lat) || !Number.isFinite(lng) || Math.abs(lat)>90 || Math.abs(lng)>180) return null;
       try {
-        const url = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lng}&current=temperature_2m,weather_code,wind_speed_10m&timezone=auto`;
-        const res = await fetch(url);
+        const url = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lng}&current=temperature_2m,weather_code,wind_speed_10m,uv_index&timezone=auto`;
+        const res = await fetch(url, {signal: typeof AbortSignal.timeout === "function" ? AbortSignal.timeout(10000) : undefined});
+        if (!res.ok) return null;
         const data = await res.json();
         const cur = data.current;
+        if (!cur || ![cur.temperature_2m, cur.wind_speed_10m, cur.weather_code].every(Number.isFinite) || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(cur.time)) return null;
         return {
           temp: Math.round(cur.temperature_2m),
           wind: Math.round(cur.wind_speed_10m),
-          code: cur.weather_code
+          time: cur.time.slice(11), uv: Number.isFinite(cur.uv_index) ? cur.uv_index : null, code: cur.weather_code
         };
       } catch (e) {
         return null;
@@ -3708,8 +3713,9 @@
     async function showBeachDetails(beach) {
       const geo = getGeoParts(beach.loc);
       const country = geo.country;
-      const coords = getCoordsForBeach(beach);
-      const weather = await fetchBeachWeather(coords.lat, coords.lng);
+      const body = document.getElementById('modal-body');
+      const weather = await fetchBeachWeather(beach.lat, beach.lng);
+      if (currentBeach !== beach.name) return;
       
       let weatherHtml = '<p><em>Weather data unavailable</em></p>';
       if (weather) {
@@ -4142,8 +4148,8 @@
         standards: '<h3>Beach Safety Standards</h3><p><strong>Common Flag System:</strong></p><ul style="margin:8px 0 12px 20px;color:var(--muted)"><li>🟢 Green – Relatively calm</li><li>🟡 Yellow – Caution, possible currents</li><li>🔴 Red – High danger</li><li>🔴🔴 Double Red – No swimming</li><li>🟣 Purple – Marine life hazard (jellyfish, etc.)</li><li>Red + Yellow – Swim only between the flags (Australia, UK and others)</li></ul><p><strong>Lifeguards:</strong> Authorized / patrolled beaches usually have trained lifeguards during the swimming season.</p><p><strong>Water Quality:</strong> Many countries (including Algeria via INSP) publish lists of beaches approved for swimming based on bacterial levels.</p><p style="margin-top:12px;font-size:13px;color:var(--muted)">Standards differ by country. Always follow local signs, flags, and lifeguards on site. Walja shows general information only.</p>',
         map: '<h3>Beach Map</h3><div id="beach-map" style="height:320px;border-radius:12px;margin-top:8px;"></div><p style="margin-top:10px;font-size:13px;color:var(--muted)">Interactive map powered by Leaflet + OpenStreetMap. Markers show selected beaches.</p>',
         terms: `<h3>${(translations[currentLang]||{}).termsTitle||'Terms of Use & Disclaimer'}</h3><p>${(translations[currentLang]||{}).termsBody||'Walja provides general information about beach conditions for informational purposes only.'}</p><p style="margin-top:12px;font-weight:600">${(translations[currentLang]||{}).termsAgree||'By continuing to use Walja you agree to these terms.'}</p>`,
-        forecast: '<h3>Full Forecast</h3><p>Air: 72°F Sunny<br>Wind: NE 8 mph<br>Waves: 2–4 ft<br>UV Index: 6 (High)<br><br>Source: Open-Meteo + NWS. Always verify on site.</p>',
-        alerts: '<h3>Alerts</h3><p>No active official alerts at this time. Check NWS and local posted notices. Beach Group messages are separate.</p>',
+        forecast: '<h3>Open-Meteo</h3><p>' + (weatherSummary || (currentLang==='ar'?'الطقس غير متاح':'Weather unavailable')) + '</p>',
+        alerts: currentLang === 'ar' ? '<h3>التنبيهات</h3><p>التنبيهات الرسمية المباشرة غير متاحة هنا. تحقق من السلطات المحلية واللافتات وتعليمات المنقذين.</p>' : '<h3>Alerts</h3><p>Official alerts are not monitored here. Check local advisories, posted warnings and lifeguard instructions.</p>',
         beaches: '<h3>Beaches</h3><p>Currently showing Revere Beach. More beaches (Crane, Hampton, and Algerian beaches) can be added. Select from the Beach Group to switch.</p>',
         profile: `<h3>Profile</h3>
           <div id="profile-content"></div>
@@ -4158,7 +4164,7 @@
     function closeModal() { document.getElementById('modal').classList.remove('open'); }
 
     // Initialize translations on load
-    setTimeout(() => { applyTranslations('en'); updateFavButton(); }, 100);
+    setTimeout(() => { applyTranslations('en'); updateFavButton(); const first = beachesDB.find(b=>b.name===currentBeach); if(first) updateMainWeather(first); }, 100);
     // Attach search listener
     const searchInput = document.getElementById('beach-search');
     if (searchInput) {

@@ -224,6 +224,8 @@
   .modal-content p { color: var(--muted); line-height: 1.5; margin-bottom: 16px; }
   .close-modal { float: right; background: none; border: 0; font-size: 24px; cursor: pointer; }
 </style>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="supabase.js"></script>
 </head>
 <body>
   <header>
@@ -3394,7 +3396,7 @@
       }
     }
 
-    function submitAuth() {
+    async function submitAuth() {
       if (sending) return;
       sending = true;
       const email = document.getElementById('email').value.trim();
@@ -3411,8 +3413,20 @@
         if (strength < 2) { showError('Password too weak. Add uppercase and numbers.'); sending = false; return; }
       }
 
-      loggedIn = true;
       const nickname = document.getElementById('nickname').value.trim() || email.split('@')[0];
+      
+      if (supabaseClient) {
+        const result = authMode === 'create' 
+          ? await supabaseSignUp(email, pass, nickname)
+          : await supabaseSignIn(email, pass);
+        if (result.error) {
+          showError(result.error.message || 'Authentication failed');
+          sending = false;
+          return;
+        }
+      }
+      
+      loggedIn = true;
       const photo = localStorage.getItem('walja_temp_photo') || '';
       localStorage.setItem('walja_user', JSON.stringify({ email, nickname, photo }));
       document.getElementById('login-gate').style.display = 'none';
@@ -4191,8 +4205,8 @@
 
     function closeModal() { document.getElementById('modal').classList.remove('open'); }
 
-    // Initialize translations on load
-    setTimeout(() => { applyTranslations('en'); updateFavButton(); }, 100);
+    // Initialize
+    setTimeout(() => { applyTranslations('en'); updateFavButton(); initSupabase(); }, 100);
     // Attach search listener
     const searchInput = document.getElementById('beach-search');
     if (searchInput) {

@@ -2086,7 +2086,16 @@
         back: "← Back",
         reference: "Reference",
         awaitingPayment: "Awaiting payment confirmation.",
-        done: "Done"
+        done: "Done",
+        email: "Email",
+        nickname: "Nickname (display name)",
+        confirmPassword: "Confirm password",
+        message: "Message...",
+        windyConditions: "Windy conditions",
+        lightWaves: "Light waves",
+        businessName: "Business name",
+        beachLocation: "Beach location",
+        currentLocation: "Current location"
       },
       ar: {
         searchPlaceholder: "اسم البلد أو الشاطئ...",
@@ -2161,7 +2170,16 @@
         back: "← رجوع",
         reference: "المرجع",
         awaitingPayment: "في انتظار تأكيد الدفع.",
-        done: "تم"
+        done: "تم",
+        email: "البريد الإلكتروني",
+        nickname: "الاسم المستعار",
+        confirmPassword: "تأكيد كلمة المرور",
+        message: "رسالة...",
+        windyConditions: "ظروف عاصفة",
+        lightWaves: "أمواج خفيفة",
+        businessName: "اسم النشاط",
+        beachLocation: "موقع الشاطئ",
+        currentLocation: "الموقع الحالي"
       },
       fr: {
         searchPlaceholder: "Pays ou nom de plage...",
@@ -2236,7 +2254,16 @@
         back: "← Retour",
         reference: "Référence",
         awaitingPayment: "En attente de confirmation de paiement.",
-        done: "Terminé"
+        done: "Terminé",
+        email: "E-mail",
+        nickname: "Pseudo (nom d'affichage)",
+        confirmPassword: "Confirmer le mot de passe",
+        message: "Message...",
+        windyConditions: "Conditions venteuses",
+        lightWaves: "Vagues légères",
+        businessName: "Nom de l'entreprise",
+        beachLocation: "Emplacement de la plage",
+        currentLocation: "Emplacement actuel"
       },
       es: {
         searchPlaceholder: "País o nombre de playa...",
@@ -3067,6 +3094,18 @@
       // 8. Report button
       const reportBtn = document.getElementById('report-btn');
       if (reportBtn) reportBtn.textContent = t.reportToday || "📋 Report Today's Conditions";
+      
+      // 9. Login & chat placeholders
+      const emailInput = document.getElementById('email');
+      if (emailInput && t.email) emailInput.placeholder = t.email;
+      const nickInput = document.getElementById('nickname');
+      if (nickInput && t.nickname) nickInput.placeholder = t.nickname;
+      const passInput = document.getElementById('pass');
+      if (passInput && t.password) passInput.placeholder = t.password;
+      const pass2Input = document.getElementById('pass2');
+      if (pass2Input && t.confirmPassword) pass2Input.placeholder = t.confirmPassword;
+      const msgInput = document.getElementById('msg-input');
+      if (msgInput && t.message) msgInput.placeholder = t.message;
     }
 
     function checkTranslationCompleteness() {
@@ -3379,7 +3418,10 @@
           const t = { ...(translations.en || {}), ...(translations[currentLang] || {}) };
           surfVal.textContent = weather.wind > 25 ? (t.rough || 'Rough') : weather.wind > 15 ? (t.moderate || 'Moderate') : (t.calm || 'Calm');
         }
-        if (surfSub) surfSub.textContent = weather.wind > 15 ? 'Windy conditions' : 'Light waves';
+        if (surfSub) {
+          const t = { ...(translations.en || {}), ...(translations[currentLang] || {}) };
+          surfSub.textContent = weather.wind > 15 ? (t.windyConditions || 'Windy conditions') : (t.lightWaves || 'Light waves');
+        }
 
         const windVal = cards[2].querySelector('.value');
         const windSub = cards[2].querySelector('.sub');

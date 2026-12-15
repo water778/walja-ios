@@ -2109,7 +2109,14 @@
         rentalService: "Rental Service",
         waterSports: "Water Sports",
         other: "Other",
-        notLoggedIn: "Not logged in. Join Beach Group to create a profile."
+        notLoggedIn: "Not logged in. Join Beach Group to create a profile.",
+        enterBusinessEmail: "Please enter business name and email",
+        bookingRequiresServer: "Booking requires server connection. Please configure Supabase.",
+        noResources: "No active resources available.",
+        errorSavingReport: "Error saving report. Please try again.",
+        maxBeaches: "Maximum 3 beaches allowed (current + 2 others).",
+        fillBusinessFields: "Please fill business name, beach, and country",
+        businessRegistered: "Business registered!"
       },
       ar: {
         searchPlaceholder: "اسم البلد أو الشاطئ...",
@@ -2207,7 +2214,14 @@
         rentalService: "خدمة تأجير",
         waterSports: "رياضات مائية",
         other: "أخرى",
-        notLoggedIn: "غير مسجّل. انضم لمجموعة الشاطئ لإنشاء ملف."
+        notLoggedIn: "غير مسجّل. انضم لمجموعة الشاطئ لإنشاء ملف.",
+        enterBusinessEmail: "يرجى إدخال اسم النشاط والبريد",
+        bookingRequiresServer: "الحجز يتطلب اتصالًا بالخادم. يرجى تكوين Supabase.",
+        noResources: "لا توجد موارد نشطة متاحة.",
+        errorSavingReport: "خطأ في حفظ التقرير. يرجى المحاولة مرة أخرى.",
+        maxBeaches: "الحد الأقصى 3 شواطئ (الحالي + 2 آخرين).",
+        fillBusinessFields: "يرجى ملء اسم النشاط والشاطئ والبلد",
+        businessRegistered: "تم تسجيل النشاط!"
       },
       fr: {
         searchPlaceholder: "Pays ou nom de plage...",
@@ -2305,7 +2319,14 @@
         rentalService: "Service de location",
         waterSports: "Sports nautiques",
         other: "Autre",
-        notLoggedIn: "Non connecté. Rejoignez le groupe de la plage pour créer un profil."
+        notLoggedIn: "Non connecté. Rejoignez le groupe de la plage pour créer un profil.",
+        enterBusinessEmail: "Veuillez entrer le nom de l'entreprise et l'e-mail",
+        bookingRequiresServer: "La réservation nécessite une connexion au serveur. Veuillez configurer Supabase.",
+        noResources: "Aucune ressource active disponible.",
+        errorSavingReport: "Erreur lors de l'enregistrement du rapport. Veuillez réessayer.",
+        maxBeaches: "Maximum 3 plages autorisées (actuelle + 2 autres).",
+        fillBusinessFields: "Veuillez remplir le nom de l'entreprise, la plage et le pays",
+        businessRegistered: "Entreprise enregistrée !"
       },
       es: {
         searchPlaceholder: "País o nombre de playa...",
@@ -3813,7 +3834,8 @@
       const email = document.getElementById('interest-email').value.trim();
       
       if (!name || !email) {
-        alert('Please enter business name and email');
+        const t = { ...(translations.en || {}), ...(translations[currentLang] || {}) };
+        alert(t.enterBusinessEmail || 'Please enter business name and email');
         return;
       }
       
@@ -4337,7 +4359,8 @@
           document.getElementById('modal').classList.remove('open');
         }, 1200);
       } catch (e) {
-        alert('Error saving report. Please try again.');
+        const t = { ...(translations.en || {}), ...(translations[currentLang] || {}) };
+        alert(t.errorSavingReport || 'Error saving report. Please try again.');
       }
     }
 

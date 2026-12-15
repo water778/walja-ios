@@ -2831,6 +2831,10 @@
       return report;
     }
 
+    function formatMoney(amount) {
+      return '$' + (Number(amount) || 0).toFixed(2);
+    }
+
     function setLang(lang) {
       currentLang = lang;
       document.body.dir = lang === 'ar' ? 'rtl' : 'ltr';
@@ -3272,16 +3276,16 @@
           </div>
           <div style="display:flex;justify-content:space-between;margin-bottom:8px;">
             <span>${t.total || 'Total'}</span>
-            <strong style="color:#C9A227;">$${price}</strong>
+            <strong style="color:#C9A227;">$${price.toFixed(2)}</strong>
           </div>
           <hr style="border:0;border-top:1px solid #ddd;margin:12px 0;">
           <div style="display:flex;justify-content:space-between;font-size:12px;color:var(--muted);">
             <span>${t.commission || 'Walja commission (10%)'}</span>
-            <span>$${commission}</span>
+            <span>$${commission.toFixed(2)}</span>
           </div>
           <div style="display:flex;justify-content:space-between;font-size:12px;color:var(--muted);">
             <span>${t.partnerShare || 'Partner receives'}</span>
-            <span>$${partnerShare}</span>
+            <span>$${partnerShare.toFixed(2)}</span>
           </div>
         </div>
         <input type="date" id="booking-date" style="width:100%;padding:10px;border:1px solid #ddd;border-radius:8px;margin-bottom:10px;">
@@ -3363,7 +3367,7 @@
           <div style="background:#fff3e0;padding:16px;border-radius:12px;margin:16px 0;">
             <div style="font-size:12px;color:#666;">${t.reference || 'Reference'}</div>
             <div style="font-weight:700;font-size:20px;">${result.data?.[0]?.id?.slice(0, 8) || 'OK'}</div>
-            <div style="margin-top:8px;font-size:14px;">${service} • $${business.price}</div>
+            <div style="margin-top:8px;font-size:14px;">${service} • $${business.price.toFixed(2)}</div>
             <div style="margin-top:4px;font-size:12px;color:#666;">${date} at ${timeSlot}</div>
           </div>
           <p style="font-size:12px;color:var(--muted);">${t.awaitingPayment || 'Awaiting payment confirmation.'}</p>

@@ -17,5 +17,8 @@
     "@playwright/test": "^1.49.1",
     "serve": "^14.2.5",
     "typescript": "^5.0.0"
+  },
+  "overrides": {
+    "tar": "^7.4.3"
   }
 }

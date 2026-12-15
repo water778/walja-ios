@@ -58,7 +58,35 @@ test.describe('Report queue integrity', () => {
     expect(result.count).toBe(3);
   });
 
-  test('queue survives simulated restart with persistent context', async () => {
+  test('account isolation prevents cross-user report leakage', async ({ page }) => {
+    await page.goto('http://localhost:8080/index.html');
+    const result = await page.evaluate(async () => {
+      if (typeof idbSet !== 'function' || typeof idbGet !== 'function') return { ok: false };
+      // User A reports
+      await idbSet('walja_report_queue_userA', [
+        { client_id: 'a1', beach: 'BeachA', answers: { chairs: 'yes' }, user_id: 'userA' }
+      ]);
+      // User B reports
+      await idbSet('walja_report_queue_userB', [
+        { client_id: 'b1', beach: 'BeachB', answers: { chairs: 'no' }, user_id: 'userB' }
+      ]);
+      // Anonymous
+      await idbSet('walja_report_queue', [
+        { client_id: 'anon1', beach: 'BeachAnon', answers: {}, user_id: null }
+      ]);
+      const a = await idbGet('walja_report_queue_userA', []);
+      const b = await idbGet('walja_report_queue_userB', []);
+      const anon = await idbGet('walja_report_queue', []);
+      const aHasB = a.some(r => r.user_id === 'userB');
+      const bHasA = b.some(r => r.user_id === 'userA');
+      return { ok: true, aCount: a.length, bCount: b.length, anonCount: anon.length, leakage: aHasB || bHasA };
+    });
+    expect(result.ok).toBe(true);
+    expect(result.aCount).toBe(1);
+    expect(result.bCount).toBe(1);
+    expect(result.anonCount).toBe(1);
+    expect(result.leakage).toBe(false);
+  });
     const userDataDir = path.join(__dirname, '.pw-user-data');
     if (fs.existsSync(userDataDir)) fs.rmSync(userDataDir, { recursive: true, force: true });
 

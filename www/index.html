@@ -2077,7 +2077,15 @@
         high: "High",
         loginRequired: "Please log in to continue",
         bookingFailed: "Booking failed",
-        noBusiness: "No active businesses for this service at this beach"
+        noBusiness: "No active businesses for this service at this beach",
+        service: "Service",
+        beach: "Beach",
+        total: "Total",
+        commission: "Walja commission (10%)",
+        partnerShare: "Partner receives",
+        back: "← Back",
+        reference: "Reference",
+        awaitingPayment: "Awaiting payment confirmation."
       },
       ar: {
         searchPlaceholder: "اسم البلد أو الشاطئ...",
@@ -2143,7 +2151,15 @@
         high: "مرتفع",
         loginRequired: "يرجى تسجيل الدخول للمتابعة",
         bookingFailed: "فشل الحجز",
-        noBusiness: "لا توجد خدمات نشطة لهذه الخدمة على هذا الشاطئ"
+        noBusiness: "لا توجد خدمات نشطة لهذه الخدمة على هذا الشاطئ",
+        service: "الخدمة",
+        beach: "الشاطئ",
+        total: "المجموع",
+        commission: "عمولة والجا (10%)",
+        partnerShare: "يحصل الشريك",
+        back: "← رجوع",
+        reference: "المرجع",
+        awaitingPayment: "في انتظار تأكيد الدفع."
       },
       fr: {
         searchPlaceholder: "Pays ou nom de plage...",
@@ -2209,7 +2225,15 @@
         high: "Élevé",
         loginRequired: "Veuillez vous connecter pour continuer",
         bookingFailed: "Échec de la réservation",
-        noBusiness: "Aucun service actif pour ce service sur cette plage"
+        noBusiness: "Aucun service actif pour ce service sur cette plage",
+        service: "Service",
+        beach: "Plage",
+        total: "Total",
+        commission: "Commission Walja (10%)",
+        partnerShare: "Le partenaire reçoit",
+        back: "← Retour",
+        reference: "Référence",
+        awaitingPayment: "En attente de confirmation de paiement."
       },
       es: {
         searchPlaceholder: "País o nombre de playa...",
@@ -3236,31 +3260,31 @@
         <h3 style="color:#C9A227;">${t.confirmBooking || 'Confirm Booking'}</h3>
         <div style="background:#f8f8f8;padding:16px;border-radius:12px;margin:16px 0;">
           <div style="display:flex;justify-content:space-between;margin-bottom:8px;">
-            <span>Service</span>
+            <span>${t.service || 'Service'}</span>
             <strong>${service}</strong>
           </div>
           <div style="display:flex;justify-content:space-between;margin-bottom:8px;">
-            <span>Beach</span>
+            <span>${t.beach || 'Beach'}</span>
             <strong>${currentBeach}</strong>
           </div>
           <div style="display:flex;justify-content:space-between;margin-bottom:8px;">
-            <span>Total</span>
+            <span>${t.total || 'Total'}</span>
             <strong style="color:#C9A227;">$${price}</strong>
           </div>
           <hr style="border:0;border-top:1px solid #ddd;margin:12px 0;">
           <div style="display:flex;justify-content:space-between;font-size:12px;color:var(--muted);">
-            <span>Walja commission (10%)</span>
+            <span>${t.commission || 'Walja commission (10%)'}</span>
             <span>$${commission}</span>
           </div>
           <div style="display:flex;justify-content:space-between;font-size:12px;color:var(--muted);">
-            <span>Partner receives</span>
+            <span>${t.partnerShare || 'Partner receives'}</span>
             <span>$${partnerShare}</span>
           </div>
         </div>
         <input type="date" id="booking-date" style="width:100%;padding:10px;border:1px solid #ddd;border-radius:8px;margin-bottom:10px;">
         <input type="time" id="booking-time" value="10:00" style="width:100%;padding:10px;border:1px solid #ddd;border-radius:8px;margin-bottom:10px;">
         <button onclick="confirmPaidBooking('${service}', ${price})" style="width:100%;padding:12px;background:#C9A227;color:white;border:0;border-radius:10px;font-weight:600;cursor:pointer;">${t.payAndBook || 'Pay & Book'}</button>
-        <button onclick="openPremiumServices()" style="width:100%;padding:10px;background:#eee;border:0;border-radius:10px;margin-top:8px;">← Back</button>
+        <button onclick="openPremiumServices()" style="width:100%;padding:10px;background:#eee;border:0;border-radius:10px;margin-top:8px;">${t.back || '← Back'}</button>
       `;
     }
 
@@ -3275,7 +3299,8 @@
       
       const { data: { user } } = await supabaseClient.auth.getUser();
       if (!user) {
-        alert('Please log in to make a booking.');
+        const t = { ...(translations.en || {}), ...(translations[currentLang] || {}) };
+        alert(t.loginRequired || 'Please log in to make a booking.');
         return;
       }
       
@@ -3287,7 +3312,8 @@
         .limit(1);
       
       if (!businesses || businesses.length === 0) {
-        alert('No active businesses for this service at this beach.');
+        const t = { ...(translations.en || {}), ...(translations[currentLang] || {}) };
+        alert(t.noBusiness || 'No active businesses for this service at this beach.');
         return;
       }
       
@@ -3321,14 +3347,16 @@
       
       const result = await supabaseSaveBooking(booking);
       if (result.error) {
-        alert('Booking failed: ' + result.error.message);
+        const t = { ...(translations.en || {}), ...(translations[currentLang] || {}) };
+        alert((t.bookingFailed || 'Booking failed') + ': ' + result.error.message);
         return;
       }
       
+      const t = { ...(translations.en || {}), ...(translations[currentLang] || {}) };
       document.getElementById('modal-body').innerHTML = `
         <div style="text-align:center;padding:20px;">
           <div style="font-size:48px;margin-bottom:12px;">⏳</div>
-          <h3>Booking Pending</h3>
+          <h3>${t.bookingPending || 'Booking Pending'}</h3>
           <div style="background:#fff3e0;padding:16px;border-radius:12px;margin:16px 0;">
             <div style="font-size:12px;color:#666;">Reference</div>
             <div style="font-weight:700;font-size:20px;">${result.data?.[0]?.id?.slice(0, 8) || 'OK'}</div>

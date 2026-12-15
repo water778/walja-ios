@@ -4491,22 +4491,27 @@
       }
     }
 
+    let syncInProgress = false;
     async function syncReportQueue() {
-      const queue = safeGetJSON('walja_report_queue');
-      if (!queue.length) return true;
-      if (typeof supabaseSaveBeachReport !== 'function') return false;
-      
-      let allSynced = true;
-      const remaining = [];
-      for (const report of queue) {
-        const result = await supabaseSaveBeachReport(report);
-        if (result.error) {
-          remaining.push(report);
-          allSynced = false;
+      if (syncInProgress) return false;
+      syncInProgress = true;
+      try {
+        const queue = safeGetJSON('walja_report_queue');
+        if (!queue.length) return true;
+        if (typeof supabaseSaveBeachReport !== 'function') return false;
+        
+        const remaining = [];
+        for (const report of queue) {
+          const result = await supabaseSaveBeachReport(report);
+          if (result.error && !result.duplicate) {
+            remaining.push(report);
+          }
         }
+        const saved = safeSetJSON('walja_report_queue', remaining);
+        return saved && remaining.length === 0;
+      } finally {
+        syncInProgress = false;
       }
-      safeSetJSON('walja_report_queue', remaining);
-      return allSynced && remaining.length === 0;
     }
 
     function openChat() {

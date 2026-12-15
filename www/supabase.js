@@ -98,7 +98,16 @@ async function supabaseCheckBookingConflict(service, beach, date) {
 
 async function supabaseSaveBeachReport(report) {
   if (!supabaseClient) return { error: 'Supabase not configured' };
-  const { data, error } = await supabaseClient.from('beach_reports').insert([report]).select();
+  const payload = {
+    beach: report.beach,
+    client_id: report.client_id,
+    answers: report.answers,
+    user_id: report.user_id || null
+  };
+  const { data, error } = await supabaseClient.from('beach_reports').insert([payload]).select();
+  if (error && error.code === '23505') {
+    return { data: null, error: null, duplicate: true };
+  }
   return { data, error };
 }
 

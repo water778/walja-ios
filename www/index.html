@@ -4535,6 +4535,10 @@
       const user = await supabaseGetUser();
       if (!user?.id) return false;
       
+      const consentedIds = safeGetJSON('walja_consented_ids');
+      const rejectedIds = safeGetJSON('walja_rejected_ids');
+      if (!consentedIds.length) return true;
+      
       const queueBackup = safeGetJSON('walja_report_queue');
       const localBackup = safeGetJSON('walja_reports');
       
@@ -4543,14 +4547,14 @@
       let changed = false;
       
       queue.forEach(r => {
-        if (!r.user_id) {
+        if (!r.user_id && consentedIds.includes(r.client_id) && !rejectedIds.includes(r.client_id)) {
           r.user_id = user.id;
           r.anonymous = false;
           changed = true;
         }
       });
       local.forEach(r => {
-        if (!r.user_id) {
+        if (!r.user_id && consentedIds.includes(r.client_id) && !rejectedIds.includes(r.client_id)) {
           r.user_id = user.id;
           r.anonymous = false;
           changed = true;
@@ -4563,11 +4567,11 @@
       const lSaved = safeSetJSON('walja_reports', local);
       
       if (!qSaved || !lSaved) {
-        // Rollback on partial failure
         safeSetJSON('walja_report_queue', queueBackup);
         safeSetJSON('walja_reports', localBackup);
         return false;
       }
+      safeSetJSON('walja_consented_ids', []);
       return true;
     }
     async function syncReportQueue() {
@@ -4686,15 +4690,22 @@
       
       // Ask consent before reassigning anonymous reports
       const queue = safeGetJSON('walja_report_queue');
-      const anonymousCount = queue.filter(r => !r.user_id).length;
-      if (anonymousCount > 0) {
+      const anonymousReports = queue.filter(r => !r.user_id);
+      if (anonymousReports.length > 0) {
         const t = { ...(translations.en || {}), ...(translations[currentLang] || {}) };
-        const consent = confirm((t.reassignConsent || 'You have') + ' ' + anonymousCount + ' ' + (t.anonymousReports || 'anonymous reports. Assign them to your account?'));
+        const consent = confirm((t.reassignConsent || 'You have') + ' ' + anonymousReports.length + ' ' + (t.anonymousReports || 'anonymous reports. Assign them to your account?'));
         if (consent && typeof reassignPendingReports === 'function') {
+          // Mark consented reports
+          const consentedIds = anonymousReports.map(r => r.client_id);
+          safeSetJSON('walja_consented_ids', consentedIds);
           const reassigned = await reassignPendingReports();
           if (reassigned && typeof syncReportQueue === 'function') {
             syncReportQueue();
           }
+        } else {
+          // Mark as rejected so auto-sync won't reassign
+          const rejectedIds = anonymousReports.map(r => r.client_id);
+          safeSetJSON('walja_rejected_ids', rejectedIds);
         }
       }
     }

@@ -2095,7 +2095,21 @@
         lightWaves: "Light waves",
         businessName: "Business name",
         beachLocation: "Beach location",
-        currentLocation: "Current location"
+        currentLocation: "Current location",
+        logIn: "Log in",
+        createAccount: "Create account",
+        joinBeachGroup: "Join Beach Group",
+        registerInterest: "Register Interest",
+        partnerInterest: "Partner Interest",
+        submitInterest: "Submit Interest",
+        partnerDashboard: "Partner Dashboard",
+        registerBusiness: "Register Business",
+        hotel: "Hotel",
+        restaurant: "Restaurant",
+        rentalService: "Rental Service",
+        waterSports: "Water Sports",
+        other: "Other",
+        notLoggedIn: "Not logged in. Join Beach Group to create a profile."
       },
       ar: {
         searchPlaceholder: "اسم البلد أو الشاطئ...",
@@ -2179,7 +2193,21 @@
         lightWaves: "أمواج خفيفة",
         businessName: "اسم النشاط",
         beachLocation: "موقع الشاطئ",
-        currentLocation: "الموقع الحالي"
+        currentLocation: "الموقع الحالي",
+        logIn: "تسجيل الدخول",
+        createAccount: "إنشاء حساب",
+        joinBeachGroup: "انضم لمجموعة الشاطئ",
+        registerInterest: "سجّل اهتمامك",
+        partnerInterest: "اهتمام الشريك",
+        submitInterest: "إرسال الاهتمام",
+        partnerDashboard: "لوحة الشريك",
+        registerBusiness: "تسجيل نشاط",
+        hotel: "فندق",
+        restaurant: "مطعم",
+        rentalService: "خدمة تأجير",
+        waterSports: "رياضات مائية",
+        other: "أخرى",
+        notLoggedIn: "غير مسجّل. انضم لمجموعة الشاطئ لإنشاء ملف."
       },
       fr: {
         searchPlaceholder: "Pays ou nom de plage...",
@@ -2263,7 +2291,21 @@
         lightWaves: "Vagues légères",
         businessName: "Nom de l'entreprise",
         beachLocation: "Emplacement de la plage",
-        currentLocation: "Emplacement actuel"
+        currentLocation: "Emplacement actuel",
+        logIn: "Se connecter",
+        createAccount: "Créer un compte",
+        joinBeachGroup: "Rejoindre le groupe de la plage",
+        registerInterest: "Enregistrer mon intérêt",
+        partnerInterest: "Intérêt partenaire",
+        submitInterest: "Envoyer l'intérêt",
+        partnerDashboard: "Tableau de bord partenaire",
+        registerBusiness: "Enregistrer l'entreprise",
+        hotel: "Hôtel",
+        restaurant: "Restaurant",
+        rentalService: "Service de location",
+        waterSports: "Sports nautiques",
+        other: "Autre",
+        notLoggedIn: "Non connecté. Rejoignez le groupe de la plage pour créer un profil."
       },
       es: {
         searchPlaceholder: "País o nombre de playa...",
@@ -3185,9 +3227,15 @@
       const reportBtn = document.getElementById('report-btn');
       if (reportBtn) reportBtn.textContent = t.reportToday || "📋 Report Today's Conditions";
       
-      // 9. Login & chat placeholders
-      const emailInput = document.getElementById('email');
-      if (emailInput && t.email) emailInput.placeholder = t.email;
+      // 10. Auth buttons
+      const tabLogin = document.getElementById('tab-login');
+      if (tabLogin && t.logIn) tabLogin.textContent = t.logIn;
+      const tabCreate = document.getElementById('tab-create');
+      if (tabCreate && t.createAccount) tabCreate.textContent = t.createAccount;
+      const authTitle = document.getElementById('auth-title');
+      if (authTitle && t.joinBeachGroup) authTitle.textContent = t.joinBeachGroup;
+      const authSubmit = document.getElementById('auth-submit');
+      if (authSubmit && t.logIn) authSubmit.textContent = t.logIn;
       const nickInput = document.getElementById('nickname');
       if (nickInput && t.nickname) nickInput.placeholder = t.nickname;
       const passInput = document.getElementById('pass');
@@ -4169,7 +4217,8 @@
       document.getElementById('pass2').style.display = mode === 'create' ? 'block' : 'none';
       document.getElementById('nickname').style.display = mode === 'create' ? 'block' : 'none';
       document.getElementById('photo-section').style.display = mode === 'create' ? 'block' : 'none';
-      document.getElementById('auth-submit').textContent = mode === 'login' ? 'Log in' : 'Create account';
+      const t = { ...(translations.en || {}), ...(translations[currentLang] || {}) };
+      document.getElementById('auth-submit').textContent = mode === 'login' ? (t.logIn || 'Log in') : (t.createAccount || 'Create account');
       document.getElementById('auth-error').style.display = 'none';
     }
 

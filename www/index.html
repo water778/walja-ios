@@ -4597,7 +4597,7 @@
     }
 
     async function syncReportQueue() {
-      return acquireSyncLock(async () => {
+      return acquireSyncLock(async (ownerToken) => {
         if (syncInProgress) return false;
         syncInProgress = true;
         if (syncChannel) syncChannel.postMessage('sync-start');
@@ -4612,20 +4612,18 @@
 
           const syncedIds = new Set();
           for (const report of initialQueue) {
-            // Check lock ownership periodically
-            if (!navigator.locks) {
+            if (!navigator.locks && ownerToken) {
               const lease = await idbGet('walja_sync_lease', null);
-              if (!lease || lease.expires < Date.now()) {
+              if (!lease || lease.owner !== ownerToken || lease.expires < Date.now()) {
                 stillOwnLock = false;
-                console.warn('Lost lease lock during sync');
+                console.warn('Lost lease ownership during sync');
                 break;
               }
             }
-            // Abort on any account change (including anonymous → logged-in)
             const nowUser = typeof supabaseGetUser === 'function' ? await supabaseGetUser() : null;
             const nowId = nowUser?.id || null;
             if (nowId !== startUserId) {
-              console.warn('Account changed during sync (incl. anonymous→login); aborting');
+              console.warn('Account changed during sync; aborting');
               break;
             }
             const result = await supabaseSaveBeachReport(report);
@@ -4634,17 +4632,18 @@
             }
           }
 
+          let updateOk = true;
           if (stillOwnLock) {
-            await idbUpdate('walja_report_queue', (currentQueue) => {
+            updateOk = await idbUpdate('walja_report_queue', (currentQueue) => {
               return (currentQueue || []).filter(r => !syncedIds.has(r.client_id));
             }, []);
           }
 
           const remaining = await idbGet('walja_report_queue', []);
-          if (remaining.length > 0 && syncedIds.size > 0 && stillOwnLock) {
+          if (remaining.length > 0 && syncedIds.size > 0 && stillOwnLock && updateOk) {
             setTimeout(() => syncReportQueue(), 100);
           }
-          return stillOwnLock && remaining.length === 0;
+          return stillOwnLock && updateOk && remaining.length === 0;
         } finally {
           syncInProgress = false;
           if (syncChannel) syncChannel.postMessage('sync-end');
@@ -4962,22 +4961,20 @@
       if (navigator.locks) {
         return navigator.locks.request('walja_sync_lock', { ifAvailable: true }, async (lock) => {
           if (!lock) return false;
-          return await callback();
+          return await callback(null);
         });
       }
-      // Atomic IDB lease with ownerToken
       const lockKey = 'walja_sync_lease';
       const ownerToken = Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
       const acquired = await idbUpdate(lockKey, (existing) => {
         const now = Date.now();
-        if (existing && existing.expires > now) return existing; // already held
+        if (existing && existing.expires > now) return existing;
         return { owner: ownerToken, expires: now + 30000 };
       }, null);
       if (!acquired) return false;
       const current = await idbGet(lockKey, null);
       if (!current || current.owner !== ownerToken) return false;
 
-      // Renew every 10s
       lockRenewInterval = setInterval(async () => {
         await idbUpdate(lockKey, (ex) => {
           if (ex && ex.owner === ownerToken) return { ...ex, expires: Date.now() + 30000 };
@@ -4986,10 +4983,9 @@
       }, 10000);
 
       try {
-        return await callback();
+        return await callback(ownerToken);
       } finally {
         clearInterval(lockRenewInterval);
-        // Release only if we still own it
         await idbUpdate(lockKey, (ex) => {
           if (ex && ex.owner === ownerToken) return null;
           return ex;

@@ -4690,22 +4690,25 @@
       
       // Ask consent before reassigning anonymous reports
       const queue = safeGetJSON('walja_report_queue');
-      const anonymousReports = queue.filter(r => !r.user_id);
+      const rejectedIds = safeGetJSON('walja_rejected_ids');
+      const anonymousReports = queue.filter(r => !r.user_id && !rejectedIds.includes(r.client_id));
       if (anonymousReports.length > 0) {
         const t = { ...(translations.en || {}), ...(translations[currentLang] || {}) };
         const consent = confirm((t.reassignConsent || 'You have') + ' ' + anonymousReports.length + ' ' + (t.anonymousReports || 'anonymous reports. Assign them to your account?'));
         if (consent && typeof reassignPendingReports === 'function') {
-          // Mark consented reports
           const consentedIds = anonymousReports.map(r => r.client_id);
-          safeSetJSON('walja_consented_ids', consentedIds);
-          const reassigned = await reassignPendingReports();
-          if (reassigned && typeof syncReportQueue === 'function') {
-            syncReportQueue();
+          const saved = safeSetJSON('walja_consented_ids', consentedIds);
+          if (saved) {
+            const reassigned = await reassignPendingReports();
+            if (reassigned && typeof syncReportQueue === 'function') {
+              syncReportQueue();
+            }
           }
         } else {
-          // Mark as rejected so auto-sync won't reassign
-          const rejectedIds = anonymousReports.map(r => r.client_id);
-          safeSetJSON('walja_rejected_ids', rejectedIds);
+          // Merge with existing rejections
+          const newRejected = anonymousReports.map(r => r.client_id);
+          const merged = [...new Set([...rejectedIds, ...newRejected])];
+          safeSetJSON('walja_rejected_ids', merged);
         }
       }
     }

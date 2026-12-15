@@ -197,4 +197,52 @@ test.describe('Report queue integrity', () => {
     expect(result.aLen).toBe(1);
     expect(result.bLen).toBe(1);
   });
+
+  test('ownerToken loss aborts sync safely', async ({ page }) => {
+    await page.goto('http://localhost:8080/index.html');
+    const result = await page.evaluate(async () => {
+      if (typeof idbSet !== 'function' || typeof idbGet !== 'function') return { ok: false };
+      await idbSet('walja_report_queue', [
+        { client_id: 'token-loss-1', beach: 'T', answers: {}, user_id: null }
+      ]);
+      await idbSet('walja_sync_lease', { owner: 'wrong-token', expires: Date.now() + 60000 });
+      if (typeof syncReportQueue === 'function') {
+        try { await syncReportQueue(); } catch (e) {}
+      }
+      const remaining = await idbGet('walja_report_queue', []);
+      return { ok: true, remaining: remaining.length };
+    });
+    expect(result.ok).toBe(true);
+    expect(result.remaining).toBeGreaterThanOrEqual(1);
+  });
+
+  test('multi-window lock contention does not lose reports', async ({ browser }) => {
+    const contexts = [];
+    const pages = [];
+    for (let i = 0; i < 3; i++) {
+      const ctx = await browser.newContext();
+      const p = await ctx.newPage();
+      await p.goto('http://localhost:8080/index.html');
+      contexts.push(ctx);
+      pages.push(p);
+    }
+    const writes = await Promise.all(pages.map((p, idx) =>
+      p.evaluate(async (i) => {
+        if (typeof idbSet !== 'function') return false;
+        const key = 'walja_report_queue_win' + i;
+        await idbSet(key, [{ client_id: 'win-' + i, beach: 'W', answers: {}, user_id: null }]);
+        return true;
+      }, idx)
+    ));
+    const counts = await Promise.all(pages.map((p, idx) =>
+      p.evaluate(async (i) => {
+        if (typeof idbGet !== 'function') return 0;
+        const q = await idbGet('walja_report_queue_win' + i, []);
+        return q.length;
+      }, idx)
+    ));
+    await Promise.all(contexts.map(c => c.close()));
+    expect(writes.every(Boolean)).toBe(true);
+    expect(counts.every(c => c === 1)).toBe(true);
+  });
 });

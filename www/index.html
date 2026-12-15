@@ -2085,7 +2085,8 @@
         partnerShare: "Partner receives",
         back: "← Back",
         reference: "Reference",
-        awaitingPayment: "Awaiting payment confirmation."
+        awaitingPayment: "Awaiting payment confirmation.",
+        done: "Done"
       },
       ar: {
         searchPlaceholder: "اسم البلد أو الشاطئ...",
@@ -2159,7 +2160,8 @@
         partnerShare: "يحصل الشريك",
         back: "← رجوع",
         reference: "المرجع",
-        awaitingPayment: "في انتظار تأكيد الدفع."
+        awaitingPayment: "في انتظار تأكيد الدفع.",
+        done: "تم"
       },
       fr: {
         searchPlaceholder: "Pays ou nom de plage...",
@@ -2233,7 +2235,8 @@
         partnerShare: "Le partenaire reçoit",
         back: "← Retour",
         reference: "Référence",
-        awaitingPayment: "En attente de confirmation de paiement."
+        awaitingPayment: "En attente de confirmation de paiement.",
+        done: "Terminé"
       },
       es: {
         searchPlaceholder: "País o nombre de playa...",
@@ -3252,8 +3255,8 @@
     }
 
     function openPaidBooking(service, price) {
-      const commission = Math.round(price * 0.1);
-      const partnerShare = price - commission;
+      const commission = Math.round(price * 10) / 100;
+      const partnerShare = Math.round((price - commission) * 100) / 100;
       const t = { ...(translations.en || {}), ...(translations[currentLang] || {}) };
       
       document.getElementById('modal-body').innerHTML = `
@@ -3358,13 +3361,13 @@
           <div style="font-size:48px;margin-bottom:12px;">⏳</div>
           <h3>${t.bookingPending || 'Booking Pending'}</h3>
           <div style="background:#fff3e0;padding:16px;border-radius:12px;margin:16px 0;">
-            <div style="font-size:12px;color:#666;">Reference</div>
+            <div style="font-size:12px;color:#666;">${t.reference || 'Reference'}</div>
             <div style="font-weight:700;font-size:20px;">${result.data?.[0]?.id?.slice(0, 8) || 'OK'}</div>
             <div style="margin-top:8px;font-size:14px;">${service} • $${business.price}</div>
             <div style="margin-top:4px;font-size:12px;color:#666;">${date} at ${timeSlot}</div>
           </div>
-          <p style="font-size:12px;color:var(--muted);">Awaiting payment confirmation.</p>
-          <button onclick="closeModal()" style="width:100%;padding:12px;background:#0D7377;color:white;border:0;border-radius:10px;margin-top:12px;">Done</button>
+          <p style="font-size:12px;color:var(--muted);">${t.awaitingPayment || 'Awaiting payment confirmation.'}</p>
+          <button onclick="closeModal()" style="width:100%;padding:12px;background:#0D7377;color:white;border:0;border-radius:10px;margin-top:12px;">${t.done || 'Done'}</button>
         </div>
       `;
     }

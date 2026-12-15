@@ -2120,7 +2120,8 @@
         reportSaved: "Thank you! Report saved successfully.",
         reportSavedOffline: "Saved locally. Will sync when online.",
         reassignConsent: "You have",
-        anonymousReports: "anonymous reports. Assign them to your account?"
+        anonymousReports: "anonymous reports. Assign them to your account?",
+        rejectionSaveFailed: "Could not save your preference. Please try again."
       },
       ar: {
         searchPlaceholder: "اسم البلد أو الشاطئ...",
@@ -2229,7 +2230,8 @@
         reportSaved: "شكرًا! تم حفظ التقرير بنجاح.",
         reportSavedOffline: "تم الحفظ محليًا. سيُزامن عند الاتصال.",
         reassignConsent: "لديك",
-        anonymousReports: "تقارير مجهولة. هل تريد تعيينها لحسابك؟"
+        anonymousReports: "تقارير مجهولة. هل تريد تعيينها لحسابك؟",
+        rejectionSaveFailed: "تعذر حفظ تفضيلك. يرجى المحاولة مرة أخرى."
       },
       fr: {
         searchPlaceholder: "Pays ou nom de plage...",
@@ -2338,7 +2340,8 @@
         reportSaved: "Merci ! Rapport enregistré avec succès.",
         reportSavedOffline: "Enregistré localement. Synchronisation en ligne.",
         reassignConsent: "Vous avez",
-        anonymousReports: "rapports anonymes. Les assigner à votre compte ?"
+        anonymousReports: "rapports anonymes. Les assigner à votre compte ?",
+        rejectionSaveFailed: "Impossible d'enregistrer votre préférence. Veuillez réessayer."
       },
       es: {
         searchPlaceholder: "País o nombre de playa...",
@@ -4705,10 +4708,15 @@
             }
           }
         } else {
-          // Merge with existing rejections
+          // Merge with existing rejections — verify save
           const newRejected = anonymousReports.map(r => r.client_id);
           const merged = [...new Set([...rejectedIds, ...newRejected])];
-          safeSetJSON('walja_rejected_ids', merged);
+          const saved = safeSetJSON('walja_rejected_ids', merged);
+          if (!saved) {
+            console.warn('Failed to save rejection decisions');
+            const t = { ...(translations.en || {}), ...(translations[currentLang] || {}) };
+            alert(t.rejectionSaveFailed || 'Could not save your preference. Please try again.');
+          }
         }
       }
     }

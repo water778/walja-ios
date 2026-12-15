@@ -106,7 +106,12 @@ async function supabaseSaveBeachReport(report) {
   };
   const { data, error } = await supabaseClient.from('beach_reports').insert([payload]).select();
   if (error && error.code === '23505') {
-    return { data: null, error: null, duplicate: true };
+    // Verify existing record matches before treating as success
+    const { data: existing } = await supabaseClient.from('beach_reports').select('answers').eq('client_id', report.client_id).single();
+    if (existing && JSON.stringify(existing.answers) === JSON.stringify(report.answers)) {
+      return { data: null, error: null, duplicate: true };
+    }
+    return { data: null, error: { message: 'client_id conflict with different content', code: '23505' }, duplicate: false };
   }
   return { data, error };
 }

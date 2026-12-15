@@ -4466,12 +4466,13 @@
         });
 
         // Save to local queue first — verify success
+        const resultEl = document.getElementById('survey-result');
+        const t = { ...(translations.en || {}), ...(translations[currentLang] || {}) };
         let queue = safeGetJSON('walja_report_queue');
         if (!queue.some(r => r.client_id === clientId)) {
           queue.push(report);
           const queued = safeSetJSON('walja_report_queue', queue);
           if (!queued) {
-            const t = { ...(translations.en || {}), ...(translations[currentLang] || {}) };
             if (resultEl) resultEl.innerHTML = '<strong style="color:#c0392b;">' + (t.errorSavingReport || 'Error saving report.') + '</strong>';
             return;
           }
@@ -4479,9 +4480,6 @@
 
         // Try sync
         const synced = await syncReportQueue();
-
-        const resultEl = document.getElementById('survey-result');
-        const t = { ...(translations.en || {}), ...(translations[currentLang] || {}) };
 
         if (synced) {
           if (resultEl) resultEl.innerHTML = '<strong style="color:#0D7377;">' + (t.reportSaved || 'Thank you! Report saved.') + '</strong>';
@@ -4517,6 +4515,10 @@
         const currentQueue = safeGetJSON('walja_report_queue');
         const remaining = currentQueue.filter(r => !syncedIds.has(r.client_id));
         const saved = safeSetJSON('walja_report_queue', remaining);
+        // If new reports were added during sync, schedule another pass
+        if (remaining.length > 0 && remaining.length < currentQueue.length) {
+          setTimeout(() => syncReportQueue(), 100);
+        }
         return saved && remaining.length === 0;
       } finally {
         syncInProgress = false;

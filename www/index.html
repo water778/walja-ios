@@ -256,7 +256,7 @@
 
   <!-- Language + Search below hero -->
   <div style="padding: 12px 16px 4px; display:flex; justify-content:space-between; align-items:center;">
-    <span style="font-size:13px; color:var(--muted); font-weight:600;">Find a beach</span>
+    <span data-i18n="findBeach" style="font-size:13px; color:var(--muted); font-weight:600;">Find a beach</span>
     <select id="lang-select" onchange="setLang(this.value)" style="padding:6px 10px; border-radius:20px; border:1px solid var(--teal); background:white; color:var(--ink); font-size:13px; font-weight:600; outline:none; cursor:pointer;">
       <option value="en">EN</option>
       <option value="ar">عربي</option>
@@ -2053,7 +2053,15 @@
         termsTitle: "Terms of Use & Disclaimer",
         termsBody: "Walja provides general beach information only. It is not a substitute for official notices, lifeguards, or professional advice.<br>Users are solely responsible for their decisions and safety. Community notes and chat must remain respectful.<br>By using this app you agree to these terms. ",
         termsLink: "Read full Terms",
-        staySafeBadge: "STAY SAFE.<br>ENJOY MORE."
+        staySafeBadge: "STAY SAFE.<br>ENJOY MORE.",
+        findBeach: "Find a beach",
+        reportToday: "📋 Report Today's Conditions",
+        yes: "Yes",
+        no: "No",
+        notSure: "Not sure",
+        submitReport: "Submit Report",
+        reportTitle: "Report Conditions",
+        reportHelp: "Help others by sharing what you see right now."
       },
       ar: {
         searchPlaceholder: "اسم البلد أو الشاطئ...",
@@ -2095,7 +2103,15 @@
         termsTitle: "شروط الاستخدام وإخلاء المسؤولية",
         termsBody: "يوفر والجا معلومات عامة عن الشواطئ فقط. ليس بديلاً عن الإشعارات الرسمية أو المنقذين أو المشورة المهنية.<br>المستخدمون مسؤولون وحدهم عن قراراتهم وسلامتهم. يجب أن تبقى ملاحظات المجتمع والدردشة محترمة.<br>باستخدامك لهذا التطبيق فإنك توافق على هذه الشروط. ",
         termsLink: "اقرأ الشروط الكاملة",
-        staySafeBadge: "ابق آمنًا.<br>استمتع أكثر."
+        staySafeBadge: "ابق آمنًا.<br>استمتع أكثر.",
+        findBeach: "ابحث عن شاطئ",
+        reportToday: "📋 أبلغ عن حالة الشاطئ اليوم",
+        yes: "نعم",
+        no: "لا",
+        notSure: "غير متأكد",
+        submitReport: "إرسال التقرير",
+        reportTitle: "تقرير حالة الشاطئ",
+        reportHelp: "ساعد الآخرين بمشاركة ما تراه الآن."
       },
       fr: {
         searchPlaceholder: "Pays ou nom de plage...",
@@ -2580,74 +2596,60 @@
 
     function applyTranslations(lang) {
       const t = translations[lang] || translations.en;
-      const searchInput = document.getElementById('beach-search');
-      if (searchInput) searchInput.placeholder = t.searchPlaceholder;
-      const searchBtn = document.querySelector('#beach-search + button') || document.querySelector('button[onclick="searchBeach()"]');
-      if (searchBtn) searchBtn.textContent = t.search;
       
-      // Beach Group
-      const bgTitle = document.querySelector('[onclick="openChat()"] div div:first-child');
-      const bgSub = document.querySelector('[onclick="openChat()"] div div:last-child');
-      if (bgTitle) bgTitle.textContent = t.beachGroup;
-      if (bgSub) bgSub.textContent = t.beachGroupSub;
-      
-      // Conditions
-      const condTitle = document.querySelector('.section-title');
-      if (condTitle && condTitle.textContent.includes('BEACH') || condTitle.textContent.includes('CONDITIONS')) {
-        condTitle.innerHTML = t.beachConditions + ' <a onclick="openModal(\'forecast\')">' + t.viewForecast + '</a>';
-      }
-      
-      const labels = document.querySelectorAll('.cond-card .label');
-      if (labels[0]) labels[0].textContent = t.surf;
-      if (labels[1]) labels[1].textContent = t.uvIndex;
-      if (labels[2]) labels[2].textContent = t.wind;
-      
-      // Quick Info title
-      const qiTitles = document.querySelectorAll('.section-title');
-      qiTitles.forEach(el => {
-        if (el.textContent.includes('QUICK') || el.textContent.includes('INFO')) {
-          el.textContent = t.quickInfo;
+      // 1. data-i18n elements (primary, reliable)
+      document.querySelectorAll('[data-i18n]').forEach(el => {
+        const key = el.getAttribute('data-i18n');
+        if (t[key]) {
+          if (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA') {
+            el.placeholder = t[key];
+          } else {
+            el.innerHTML = t[key];
+          }
         }
       });
       
-      // Quick info cards - use data-key for reliable matching
-      document.querySelectorAll('.info-card h4[data-key]').forEach(el => {
+      // 2. Existing data-key support (info cards)
+      document.querySelectorAll('[data-key]').forEach(el => {
         const key = el.getAttribute('data-key');
-        if (t[key]) el.textContent = t[key];
-      });
-      document.querySelectorAll('.info-card p[data-key]').forEach(el => {
-        const key = el.getAttribute('data-key');
-        if (t[key]) el.textContent = t[key];
+        if (t[key]) el.innerHTML = t[key];
       });
       
-      // Terms footer
-      const termsFooter = document.getElementById('terms-footer');
-      if (termsFooter) {
-        termsFooter.innerHTML = `
-          <div style="margin-bottom: 8px; font-weight: 600; color: var(--teal);">${t.termsTitle}</div>
-          ${t.termsBody}<a href="#" onclick="openModal('terms'); return false;" style="color: var(--teal); text-decoration: none; font-weight: 600;">${t.termsLink}</a>
-        `;
-      }
+      // 3. Search
+      const searchInput = document.getElementById('beach-search');
+      if (searchInput && t.searchPlaceholder) searchInput.placeholder = t.searchPlaceholder;
+      const searchBtn = document.querySelector('button[onclick="searchBeach()"]');
+      if (searchBtn && t.search) searchBtn.textContent = t.search;
       
-      // Report button
-      const reportBtn = document.getElementById('report-btn');
-      if (reportBtn) {
-        const reportText = lang === 'ar' ? '📋 أبلغ عن حالة الشاطئ اليوم' : 
-                           lang === 'fr' ? '📋 Signaler les conditions du jour' : 
-                           '📋 Report Today\'s Conditions';
-        reportBtn.textContent = reportText;
-      }
-
-      // Badge
+      // 4. Conditions labels
+      const labels = document.querySelectorAll('.cond-card .label');
+      if (labels[0] && t.surf) labels[0].textContent = t.surf;
+      if (labels[1] && t.uvIndex) labels[1].textContent = t.uvIndex;
+      if (labels[2] && t.wind) labels[2].textContent = t.wind;
+      
+      // 5. Nav
+      const navBtns = document.querySelectorAll('.nav button');
+      if (navBtns[0] && t.home) navBtns[0].innerHTML = '<span style="font-size:22px">🏠</span>' + t.home;
+      if (navBtns[1] && t.beaches) navBtns[1].innerHTML = '<span style="font-size:22px">🏖️</span>' + t.beaches;
+      if (navBtns[3] && t.alerts) navBtns[3].innerHTML = '<span style="font-size:22px">⚠️</span>' + t.alerts;
+      if (navBtns[4] && t.profile) navBtns[4].innerHTML = '<span style="font-size:22px">👤</span>' + t.profile;
+      
+      // 6. Badge
       const badgeP = document.querySelector('.badge p');
       if (badgeP && t.staySafeBadge) badgeP.innerHTML = t.staySafeBadge;
       
-      // Nav
-      const navBtns = document.querySelectorAll('.nav button');
-      if (navBtns[0]) navBtns[0].innerHTML = '<span style="font-size:22px">🏠</span>' + t.home;
-      if (navBtns[1]) navBtns[1].innerHTML = '<span style="font-size:22px">🏖️</span>' + t.beaches;
-      if (navBtns[3]) navBtns[3].innerHTML = '<span style="font-size:22px">⚠️</span>' + t.alerts;
-      if (navBtns[4]) navBtns[4].innerHTML = '<span style="font-size:22px">👤</span>' + t.profile;
+      // 7. Terms footer
+      const termsFooter = document.getElementById('terms-footer');
+      if (termsFooter && t.termsTitle) {
+        termsFooter.innerHTML = `
+          <div style="margin-bottom: 8px; font-weight: 600; color: var(--teal);">${t.termsTitle}</div>
+          ${t.termsBody || ''}<a href="#" onclick="openModal('terms'); return false;" style="color: var(--teal); text-decoration: none; font-weight: 600;">${t.termsLink || ''}</a>
+        `;
+      }
+      
+      // 8. Report button
+      const reportBtn = document.getElementById('report-btn');
+      if (reportBtn && t.reportToday) reportBtn.textContent = t.reportToday;
     }
 
     function setLang(lang) {
@@ -3356,21 +3358,22 @@
     function openBeachSurvey() {
       const beach = currentBeach || 'this beach';
       const lang = currentLang || 'en';
+      const t = translations[lang] || translations.en;
       const questions = surveyQuestions[lang] || surveyQuestions.en;
 
-      let html = `<h3>${lang === 'ar' ? 'تقرير حالة الشاطئ' : lang === 'fr' ? 'Signaler les conditions' : lang === 'es' ? 'Informar condiciones' : lang === 'it' ? 'Segnala condizioni' : lang === 'de' ? 'Bedingungen melden' : 'Report Conditions'} – ${beach}</h3>
-        <p style="font-size:13px;color:var(--muted);margin-bottom:12px;">${lang === 'ar' ? 'ساعد الآخرين بمشاركة ما تراه الآن. الإجابات تُحفظ على هذا الجهاز.' : lang === 'es' ? 'Ayuda a otros compartiendo lo que ves ahora. Las respuestas se guardan en este dispositivo.' : 'Help others by sharing what you see right now. Answers are saved on this device.'}</p>`;
+      let html = `<h3>${t.reportTitle || 'Report Conditions'} – ${beach}</h3>
+        <p style="font-size:13px;color:var(--muted);margin-bottom:12px;">${t.reportHelp || 'Help others by sharing what you see right now.'}</p>`;
 
       questions.forEach(item => {
         html += `<div style="margin:10px 0; padding:10px; background:#f8f8f8; border-radius:10px;">
           <div style="font-weight:600; margin-bottom:6px;">${item.q}</div>
-          <label style="margin-right:12px;"><input type="radio" name="${item.id}" value="yes"> ${lang === 'ar' ? 'نعم' : lang === 'fr' ? 'Oui' : lang === 'es' ? 'Sí' : lang === 'it' ? 'Sì' : lang === 'de' ? 'Ja' : 'Yes'}</label>
-          <label style="margin-right:12px;"><input type="radio" name="${item.id}" value="no"> ${lang === 'ar' ? 'لا' : lang === 'fr' ? 'Non' : lang === 'es' ? 'No' : lang === 'it' ? 'No' : lang === 'de' ? 'Nein' : 'No'}</label>
-          <label><input type="radio" name="${item.id}" value="unknown"> ${lang === 'ar' ? 'غير متأكد' : lang === 'fr' ? 'Pas sûr' : lang === 'es' ? 'No estoy seguro' : lang === 'it' ? 'Non sicuro' : lang === 'de' ? 'Nicht sicher' : 'Not sure'}</label>
+          <label style="margin-right:12px;"><input type="radio" name="${item.id}" value="yes"> ${t.yes || 'Yes'}</label>
+          <label style="margin-right:12px;"><input type="radio" name="${item.id}" value="no"> ${t.no || 'No'}</label>
+          <label><input type="radio" name="${item.id}" value="unknown"> ${t.notSure || 'Not sure'}</label>
         </div>`;
       });
 
-      html += `<button id="submit-survey-btn" style="margin-top:12px; width:100%; padding:12px; background:#0D7377; color:white; border:0; border-radius:10px; font-weight:600;">${lang === 'ar' ? 'إرسال التقرير' : lang === 'fr' ? 'Envoyer' : lang === 'es' ? 'Enviar informe' : lang === 'it' ? 'Invia' : lang === 'de' ? 'Bericht senden' : 'Submit Report'}</button>
+      html += `<button id="submit-survey-btn" style="margin-top:12px; width:100%; padding:12px; background:#0D7377; color:white; border:0; border-radius:10px; font-weight:600;">${t.submitReport || 'Submit Report'}</button>
                <div id="survey-result" style="margin-top:10px; font-size:13px;"></div>`;
 
       document.getElementById('modal-body').innerHTML = html;

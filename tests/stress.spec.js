@@ -1,4 +1,6 @@
-const { test, expect } = require('@playwright/test');
+const { test, expect, chromium } = require('@playwright/test');
+const path = require('path');
+const fs = require('fs');
 
 test.describe('Report queue integrity', () => {
   test('simulate 1000 reports local queue', async ({ page }) => {
@@ -56,7 +58,12 @@ test.describe('Report queue integrity', () => {
     expect(result.count).toBe(3);
   });
 
-  test('queue survives simulated restart', async ({ page }) => {
+  test('queue survives simulated restart with persistent context', async () => {
+    const userDataDir = path.join(__dirname, '.pw-user-data');
+    if (fs.existsSync(userDataDir)) fs.rmSync(userDataDir, { recursive: true, force: true });
+
+    const browser = await chromium.launchPersistentContext(userDataDir, { headless: true });
+    const page = await browser.newPage();
     await page.goto('http://localhost:8080/index.html');
     const before = await page.evaluate(async () => {
       const reports = [
@@ -64,19 +71,25 @@ test.describe('Report queue integrity', () => {
         { client_id: 'persist-2', beach: 'B', answers: {}, user_id: null }
       ];
       if (typeof idbSet === 'function') await idbSet('walja_report_queue', reports);
-      return reports.length;
+      const stored = typeof idbGet === 'function' ? await idbGet('walja_report_queue', []) : [];
+      return { written: reports.length, stored: stored.length };
     });
-    await page.context().close();
-    // New page simulates restart
-    const newPage = await page.context().browser().newPage();
-    await newPage.goto('http://localhost:8080/index.html');
-    const after = await newPage.evaluate(async () => {
+    await browser.close();
+
+    // Restart with same user data directory
+    const browser2 = await chromium.launchPersistentContext(userDataDir, { headless: true });
+    const page2 = await browser2.newPage();
+    await page2.goto('http://localhost:8080/index.html');
+    const after = await page2.evaluate(async () => {
       if (typeof idbGet !== 'function') return 0;
       const stored = await idbGet('walja_report_queue', []);
       return stored.length;
     });
-    expect(before).toBe(2);
+    await browser2.close();
+    fs.rmSync(userDataDir, { recursive: true, force: true });
+
+    expect(before.written).toBe(2);
+    expect(before.stored).toBe(2);
     expect(after).toBe(2);
-    await newPage.close();
   });
 });

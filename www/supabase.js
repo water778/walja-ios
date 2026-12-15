@@ -95,3 +95,15 @@ async function supabaseCheckBookingConflict(service, beach, date) {
   const { data } = await supabaseClient.from('bookings').select('id').eq('service', service).eq('beach', beach).eq('date', date).eq('status', 'confirmed').limit(1);
   return { conflict: data && data.length > 0 };
 }
+
+async function supabaseSaveBeachReport(report) {
+  if (!supabaseClient) return { error: 'Supabase not configured' };
+  const { data, error } = await supabaseClient.from('beach_reports').insert([report]).select();
+  return { data, error };
+}
+
+async function supabaseGetBeachReports(beach) {
+  if (!supabaseClient) return { data: [], error: 'Supabase not configured' };
+  const { data, error } = await supabaseClient.from('beach_reports').select('*').eq('beach', beach).order('created_at', { ascending: false }).limit(50);
+  return { data: data || [], error };
+}

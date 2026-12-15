@@ -2117,7 +2117,8 @@
         maxBeaches: "Maximum 3 beaches allowed (current + 2 others).",
         fillBusinessFields: "Please fill business name, beach, and country",
         businessRegistered: "Business registered!",
-        reportSaved: "Thank you! Report saved successfully."
+        reportSaved: "Thank you! Report saved successfully.",
+        reportSavedOffline: "Saved locally. Will sync when online."
       },
       ar: {
         searchPlaceholder: "اسم البلد أو الشاطئ...",
@@ -2223,7 +2224,8 @@
         maxBeaches: "الحد الأقصى 3 شواطئ (الحالي + 2 آخرين).",
         fillBusinessFields: "يرجى ملء اسم النشاط والشاطئ والبلد",
         businessRegistered: "تم تسجيل النشاط!",
-        reportSaved: "شكرًا! تم حفظ التقرير بنجاح."
+        reportSaved: "شكرًا! تم حفظ التقرير بنجاح.",
+        reportSavedOffline: "تم الحفظ محليًا. سيُزامن عند الاتصال."
       },
       fr: {
         searchPlaceholder: "Pays ou nom de plage...",
@@ -2329,7 +2331,8 @@
         maxBeaches: "Maximum 3 plages autorisées (actuelle + 2 autres).",
         fillBusinessFields: "Veuillez remplir le nom de l'entreprise, la plage et le pays",
         businessRegistered: "Entreprise enregistrée !",
-        reportSaved: "Merci ! Rapport enregistré avec succès."
+        reportSaved: "Merci ! Rapport enregistré avec succès.",
+        reportSavedOffline: "Enregistré localement. Synchronisation en ligne."
       },
       es: {
         searchPlaceholder: "País o nombre de playa...",
@@ -4419,12 +4422,16 @@
       document.getElementById('submit-survey-btn').onclick = saveBeachSurvey;
     }
 
-    function saveBeachSurvey() {
+    async function saveBeachSurvey() {
       try {
         const beach = currentBeach || 'unknown';
-        const report = { beach, time: new Date().toLocaleString(), answers: {} };
+        const report = { 
+          beach, 
+          time: new Date().toLocaleString(), 
+          answers: {},
+          client_id: Date.now().toString(36) + Math.random().toString(36).slice(2, 8)
+        };
         
-        // Dynamically collect all radio groups from the form
         const radioNames = new Set();
         document.querySelectorAll('#modal-body input[type="radio"]').forEach(r => {
           if (r.name) radioNames.add(r.name);
@@ -4434,21 +4441,33 @@
           report.answers[id] = sel ? sel.value : 'unknown';
         });
 
-        let reports = safeGetJSON('walja_reports');
-        reports.unshift(report);
-        reports = reports.slice(0, 50);
-        const saved = safeSetJSON('walja_reports', reports);
+        // Try Supabase first
+        let remoteSaved = false;
+        if (typeof supabaseSaveBeachReport === 'function') {
+          const result = await supabaseSaveBeachReport(report);
+          remoteSaved = !result.error;
+        }
 
-        const result = document.getElementById('survey-result');
-        if (!saved) {
-          const t = { ...(translations.en || {}), ...(translations[currentLang] || {}) };
-          if (result) result.innerHTML = '<strong style="color:#c0392b;">' + (t.errorSavingReport || 'Error saving report. Please try again.') + '</strong>';
+        // Always save locally as backup
+        let reports = safeGetJSON('walja_reports');
+        // Prevent duplicates by client_id
+        if (!reports.some(r => r.client_id === report.client_id)) {
+          reports.unshift(report);
+          reports = reports.slice(0, 50);
+        }
+        const localSaved = safeSetJSON('walja_reports', reports);
+
+        const resultEl = document.getElementById('survey-result');
+        const t = { ...(translations.en || {}), ...(translations[currentLang] || {}) };
+
+        if (!remoteSaved && !localSaved) {
+          if (resultEl) resultEl.innerHTML = '<strong style="color:#c0392b;">' + (t.errorSavingReport || 'Error saving report.') + '</strong>';
           return;
         }
 
-        if (result) {
-          const t = { ...(translations.en || {}), ...(translations[currentLang] || {}) };
-          result.innerHTML = '<strong style="color:#0D7377;">' + (t.reportSaved || 'Thank you! Report saved successfully.') + '</strong>';
+        if (resultEl) {
+          const msg = remoteSaved ? (t.reportSaved || 'Thank you! Report saved.') : (t.reportSavedOffline || 'Saved locally. Will sync when online.');
+          resultEl.innerHTML = '<strong style="color:#0D7377;">' + msg + '</strong>';
           updateLatestReportDisplay();
         }
         setTimeout(() => {

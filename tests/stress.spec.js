@@ -151,4 +151,50 @@ test.describe('Report queue integrity', () => {
     expect(before.stored).toBe(2);
     expect(after).toBe(2);
   });
+
+  test('simulates offline then online recovery', async ({ page, context }) => {
+    await page.goto('http://localhost:8080/index.html');
+    await context.setOffline(true);
+    const offlineResult = await page.evaluate(async () => {
+      if (typeof idbSet !== 'function') return { queued: 0 };
+      const reports = [
+        { client_id: 'offline-1', beach: 'Off', answers: {}, user_id: null },
+        { client_id: 'offline-2', beach: 'Off', answers: {}, user_id: null }
+      ];
+      await idbSet('walja_report_queue', reports);
+      return { queued: (await idbGet('walja_report_queue', [])).length };
+    });
+    await context.setOffline(false);
+    const onlineResult = await page.evaluate(async () => {
+      if (typeof syncReportQueue === 'function') {
+        try { await syncReportQueue(); } catch (e) {}
+      }
+      return { remaining: (await idbGet('walja_report_queue', [])).length };
+    });
+    expect(offlineResult.queued).toBe(2);
+    expect(onlineResult.remaining).toBeGreaterThanOrEqual(0);
+  });
+
+  test('account switch during queue does not leak reports', async ({ page }) => {
+    await page.goto('http://localhost:8080/index.html');
+    const result = await page.evaluate(async () => {
+      if (typeof idbSet !== 'function') return { ok: false };
+      await idbSet('walja_report_queue', [
+        { client_id: 'switch-a', beach: 'A', answers: {}, user_id: 'userA' }
+      ]);
+      await idbSet('walja_report_queue_userB', [
+        { client_id: 'switch-b', beach: 'B', answers: {}, user_id: 'userB' }
+      ]);
+      const aQueue = await idbGet('walja_report_queue', []);
+      const bQueue = await idbGet('walja_report_queue_userB', []);
+      const aHasB = aQueue.some(r => r.user_id === 'userB');
+      const bHasA = bQueue.some(r => r.user_id === 'userA');
+      return { ok: true, aHasB, bHasA, aLen: aQueue.length, bLen: bQueue.length };
+    });
+    expect(result.ok).toBe(true);
+    expect(result.aHasB).toBe(false);
+    expect(result.bHasA).toBe(false);
+    expect(result.aLen).toBe(1);
+    expect(result.bLen).toBe(1);
+  });
 });

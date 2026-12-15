@@ -3103,37 +3103,55 @@
 
     async function confirmPaidBooking(service, price) {
       const date = document.getElementById('booking-date').value || new Date().toISOString().split('T')[0];
+      const timeSlot = document.getElementById('booking-time')?.value || '10:00';
       
       if (!supabaseClient) {
         alert('Booking requires server connection. Please configure Supabase.');
         return;
       }
       
-      const { data: businesses } = await supabaseClient.from('businesses').select('id, price').eq('active', true).limit(1);
+      const { data: { user } } = await supabaseClient.auth.getUser();
+      if (!user) {
+        alert('Please log in to make a booking.');
+        return;
+      }
+      
+      const { data: businesses } = await supabaseClient.from('businesses')
+        .select('id, price, name')
+        .eq('active', true)
+        .eq('beach', currentBeach)
+        .eq('type', service)
+        .limit(1);
+      
       if (!businesses || businesses.length === 0) {
-        alert('No active businesses available for booking.');
+        alert('No active businesses for this service at this beach.');
         return;
       }
       
       const business = businesses[0];
-      const trustedPrice = business.price;
       
-      const { data: resources } = await supabaseClient.from('resources').select('id').eq('business_id', business.id).eq('active', true).limit(1);
+      const { data: resources } = await supabaseClient.from('resources')
+        .select('id, name')
+        .eq('business_id', business.id)
+        .eq('active', true)
+        .limit(1);
+      
       if (!resources || resources.length === 0) {
-        alert('No active resources available for this service.');
+        alert('No active resources available.');
         return;
       }
       
-      const resourceUuid = resources[0].id;
+      const resource = resources[0];
       
       const booking = {
+        user_id: user.id,
         business_id: business.id,
         service,
-        price: trustedPrice,
+        price: business.price,
         date,
-        time_slot: '10:00',
-        resource_id: 'res-' + resourceUuid.slice(0, 8),
-        resource_uuid: resourceUuid,
+        time_slot: timeSlot,
+        resource_id: resource.name,
+        resource_uuid: resource.id,
         beach: currentBeach,
         status: 'pending'
       };
@@ -3146,14 +3164,15 @@
       
       document.getElementById('modal-body').innerHTML = `
         <div style="text-align:center;padding:20px;">
-          <div style="font-size:48px;margin-bottom:12px;">✅</div>
-          <h3>Booking Confirmed!</h3>
-          <div style="background:#e8f5e9;padding:16px;border-radius:12px;margin:16px 0;">
+          <div style="font-size:48px;margin-bottom:12px;">⏳</div>
+          <h3>Booking Pending</h3>
+          <div style="background:#fff3e0;padding:16px;border-radius:12px;margin:16px 0;">
             <div style="font-size:12px;color:#666;">Reference</div>
             <div style="font-weight:700;font-size:20px;">${result.data?.[0]?.id?.slice(0, 8) || 'OK'}</div>
-            <div style="margin-top:8px;font-size:14px;">${service} • $${trustedPrice}</div>
+            <div style="margin-top:8px;font-size:14px;">${service} • $${business.price}</div>
+            <div style="margin-top:4px;font-size:12px;color:#666;">${date} at ${timeSlot}</div>
           </div>
-          <p style="font-size:12px;color:var(--muted);">Saved to server.</p>
+          <p style="font-size:12px;color:var(--muted);">Awaiting payment confirmation.</p>
           <button onclick="closeModal()" style="width:100%;padding:12px;background:#0D7377;color:white;border:0;border-radius:10px;margin-top:12px;">Done</button>
         </div>
       `;

@@ -72,7 +72,7 @@ async function supabaseGetBusinesses() {
 
 async function supabaseSendMessage(message) {
   if (!supabaseClient) return { error: 'Supabase not configured' };
-  const { data, error } = await supabaseClient.from('chat_messages').insert(message).select();
+  const { data, error } = await supabaseClient.from('beach_live_messages').insert(message).select();
   return { data, error };
 }
 
@@ -86,7 +86,7 @@ function supabaseSubscribeChat(beach, callback) {
   if (!supabaseClient) return null;
   return supabaseClient
     .channel('chat-' + beach)
-    .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'chat_messages', filter: `beach=eq.${beach}` }, callback)
+    .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'beach_live_messages', filter: `beach=eq.${beach}` }, callback)
     .subscribe();
 }
 

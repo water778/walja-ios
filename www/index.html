@@ -4453,8 +4453,15 @@
           beach, 
           time: new Date().toLocaleString(), 
           answers: {},
-          client_id: clientId
+          client_id: clientId,
+          user_id: null
         };
+        
+        // Attach authenticated user if available
+        if (typeof supabaseGetUser === 'function') {
+          const user = await supabaseGetUser();
+          if (user?.id) report.user_id = user.id;
+        }
         
         const radioNames = new Set();
         document.querySelectorAll('#modal-body input[type="radio"]').forEach(r => {
@@ -4494,7 +4501,16 @@
       }
     }
 
-    let syncInProgress = false;
+    async function getSyncStats() {
+      const queue = safeGetJSON('walja_report_queue');
+      const local = safeGetJSON('walja_reports');
+      return {
+        queueSize: queue.length,
+        localReports: local.length,
+        syncInProgress,
+        online: navigator.onLine
+      };
+    }
     async function syncReportQueue() {
       if (syncInProgress) return false;
       syncInProgress = true;

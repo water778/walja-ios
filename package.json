@@ -13,7 +13,7 @@
     "@capacitor/ios": "^6.0.0"
   },
   "devDependencies": {
-    "@capacitor/cli": "^6.0.0",
+    "@capacitor/cli": "^7.6.11",
     "@playwright/test": "^1.49.1",
     "serve": "^14.2.5",
     "typescript": "^5.0.0"

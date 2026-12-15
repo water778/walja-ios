@@ -22,17 +22,25 @@ jobs:
         run: npm ci
 
       - name: Verify target project and secrets
+        env:
+          ROLE_KEY: ${{ secrets.SUPABASE_TEST_SERVICE_ROLE_KEY }}
+          PASS_A: ${{ secrets.TEST_USER_A_PASSWORD }}
+          PASS_B: ${{ secrets.TEST_USER_B_PASSWORD }}
         run: |
           echo "Target project: vuuvcffklnyxrmebvrwa (walja-test only)"
-          if [[ -z "${{ secrets.SUPABASE_TEST_SERVICE_ROLE_KEY }}" ]]; then
+          if [[ -z "$ROLE_KEY" ]]; then
             echo "Missing SUPABASE_TEST_SERVICE_ROLE_KEY"
             exit 1
           fi
-          if [[ -z "${{ secrets.TEST_USER_A_PASSWORD }}" || -z "${{ secrets.TEST_USER_B_PASSWORD }}" ]]; then
-            echo "Missing TEST_USER_A_PASSWORD or TEST_USER_B_PASSWORD"
+          if [[ -z "$PASS_A" || -z "$PASS_B" ]]; then
+            echo "Missing password secrets"
             exit 1
           fi
-          echo "Secrets present (not printed)"
+          if [[ "$PASS_A" == "$PASS_B" ]]; then
+            echo "Passwords must be different"
+            exit 1
+          fi
+          echo "Secrets present and passwords differ (not printed)"
 
       - name: Create confirmed test users
         env:

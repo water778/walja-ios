@@ -3102,35 +3102,46 @@
     }
 
     async function confirmPaidBooking(service, price) {
-      const date = document.getElementById('booking-date').value || 'TBD';
+      const date = document.getElementById('booking-date').value || new Date().toISOString().split('T')[0];
       
-      if (supabaseClient) {
-        const check = await supabaseCheckBookingConflict(service, currentBeach, date);
-        if (check.conflict) {
-          alert('This service is already booked for the selected date. Please choose another date.');
-          return;
-        }
+      if (!supabaseClient) {
+        alert('Booking requires server connection. Please configure Supabase.');
+        return;
       }
       
+      const { data: businesses } = await supabaseClient.from('businesses').select('id, price').eq('active', true).limit(1);
+      if (!businesses || businesses.length === 0) {
+        alert('No active businesses available for booking.');
+        return;
+      }
+      
+      const business = businesses[0];
+      const trustedPrice = business.price;
+      
+      const { data: resources } = await supabaseClient.from('resources').select('id').eq('business_id', business.id).eq('active', true).limit(1);
+      if (!resources || resources.length === 0) {
+        alert('No active resources available for this service.');
+        return;
+      }
+      
+      const resourceUuid = resources[0].id;
+      
       const booking = {
-        id: 'WJ-' + Math.random().toString(36).substr(2, 6).toUpperCase(),
-        service, price, date,
+        business_id: business.id,
+        service,
+        price: trustedPrice,
+        date,
+        time_slot: '10:00',
+        resource_id: 'res-' + resourceUuid.slice(0, 8),
+        resource_uuid: resourceUuid,
         beach: currentBeach,
-        commission: Math.round(price * 0.1),
-        status: 'pending',
-        createdAt: new Date().toISOString()
+        status: 'pending'
       };
       
-      if (supabaseClient) {
-        const result = await supabaseSaveBooking(booking);
-        if (result.error) {
-          alert('Booking failed: ' + result.error.message);
-          return;
-        }
-      } else {
-        const bookings = safeGetJSON('walja_bookings');
-        bookings.push(booking);
-        safeSetJSON('walja_bookings', bookings);
+      const result = await supabaseSaveBooking(booking);
+      if (result.error) {
+        alert('Booking failed: ' + result.error.message);
+        return;
       }
       
       document.getElementById('modal-body').innerHTML = `
@@ -3139,10 +3150,10 @@
           <h3>Booking Confirmed!</h3>
           <div style="background:#e8f5e9;padding:16px;border-radius:12px;margin:16px 0;">
             <div style="font-size:12px;color:#666;">Reference</div>
-            <div style="font-weight:700;font-size:20px;">${booking.id}</div>
-            <div style="margin-top:8px;font-size:14px;">${service} • $${price}</div>
+            <div style="font-weight:700;font-size:20px;">${result.data?.[0]?.id?.slice(0, 8) || 'OK'}</div>
+            <div style="margin-top:8px;font-size:14px;">${service} • $${trustedPrice}</div>
           </div>
-          <p style="font-size:12px;color:var(--muted);">${supabaseClient ? 'Saved to server.' : 'Demo mode. Local only.'}</p>
+          <p style="font-size:12px;color:var(--muted);">Saved to server.</p>
           <button onclick="closeModal()" style="width:100%;padding:12px;background:#0D7377;color:white;border:0;border-radius:10px;margin-top:12px;">Done</button>
         </div>
       `;

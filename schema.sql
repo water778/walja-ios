@@ -77,4 +77,13 @@ CREATE POLICY "Anyone can view chat messages" ON chat_messages FOR SELECT USING 
 CREATE POLICY "Authenticated users can send messages" ON chat_messages FOR INSERT WITH CHECK (auth.uid() = user_id);
 
 CREATE POLICY "Anyone can view reports" ON reports FOR SELECT USING (true);
-CREATE POLICY "Authenticated users can create reports" ON reports FOR INSERT WITH CHECK (auth.uid() = user_id);
+-- Unique constraint to prevent double bookings
+CREATE UNIQUE INDEX IF NOT EXISTS idx_booking_unique 
+ON bookings (service, beach, date) 
+WHERE status IN ('pending', 'confirmed');
+
+-- Enable Realtime for chat
+ALTER PUBLICATION supabase_realtime ADD TABLE chat_messages;
+
+-- Enable Realtime for bookings
+ALTER PUBLICATION supabase_realtime ADD TABLE bookings;

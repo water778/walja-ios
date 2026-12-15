@@ -1,0 +1,8 @@
+{
+  "version": 2,
+  "buildCommand": "echo \"window.SUPABASE_URL=\\\"$SUPABASE_URL\\\";window.SUPABASE_ANON_KEY=\\\"$SUPABASE_ANON_KEY\\\";\" > www/config.js",
+  "outputDirectory": "www",
+  "framework": null,
+  "installCommand": "",
+  "devCommand": ""
+}

@@ -225,6 +225,7 @@
   .close-modal { float: right; background: none; border: 0; font-size: 24px; cursor: pointer; }
 </style>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="config.js"></script>
 <script src="supabase.js"></script>
 </head>
 <body>
@@ -3096,6 +3097,7 @@
           </div>
         </div>
         <input type="date" id="booking-date" style="width:100%;padding:10px;border:1px solid #ddd;border-radius:8px;margin-bottom:10px;">
+        <input type="time" id="booking-time" value="10:00" style="width:100%;padding:10px;border:1px solid #ddd;border-radius:8px;margin-bottom:10px;">
         <button onclick="confirmPaidBooking('${service}', ${price})" style="width:100%;padding:12px;background:#C9A227;color:white;border:0;border-radius:10px;font-weight:600;cursor:pointer;">Pay & Book</button>
         <button onclick="openPremiumServices()" style="width:100%;padding:10px;background:#eee;border:0;border-radius:10px;margin-top:8px;">← Back</button>
       `;
@@ -3463,15 +3465,19 @@
 
       const nickname = document.getElementById('nickname').value.trim() || email.split('@')[0];
       
-      if (supabaseClient) {
-        const result = authMode === 'create' 
-          ? await supabaseSignUp(email, pass, nickname)
-          : await supabaseSignIn(email, pass);
-        if (result.error) {
-          showError(result.error.message || 'Authentication failed');
-          sending = false;
-          return;
-        }
+      if (!supabaseClient) {
+        showError('Authentication requires server connection. Please configure Supabase.');
+        sending = false;
+        return;
+      }
+      
+      const result = authMode === 'create' 
+        ? await supabaseSignUp(email, pass, nickname)
+        : await supabaseSignIn(email, pass);
+      if (result.error) {
+        showError(result.error.message || 'Authentication failed');
+        sending = false;
+        return;
       }
       
       loggedIn = true;
@@ -3617,10 +3623,12 @@
       box.scrollTop = box.scrollHeight;
       
       if (supabaseClient) {
+        const { data: { user } } = await supabaseClient.auth.getUser();
         await supabaseSendMessage({
           beach: currentBeach,
           nickname,
-          message: text
+          message: text,
+          user_id: user?.id || null
         });
       }
       sending = false;

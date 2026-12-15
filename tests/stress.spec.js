@@ -58,7 +58,38 @@ test.describe('Report queue integrity', () => {
     expect(result.count).toBe(3);
   });
 
-  test('account isolation prevents cross-user report leakage', async ({ page }) => {
+  test('10k reports integrity with ID matching', async ({ page }) => {
+    await page.goto('http://localhost:8080/index.html');
+    const result = await page.evaluate(async () => {
+      const originalIds = new Set();
+      const reports = [];
+      for (let i = 0; i < 10000; i++) {
+        const id = 'k10-' + i + '-' + Math.random().toString(36).slice(2, 10);
+        originalIds.add(id);
+        reports.push({ client_id: id, beach: 'B' + (i % 100), answers: { q: i % 3 }, user_id: null });
+      }
+      if (typeof idbSet !== 'function') return { ok: false };
+      await idbSet('walja_report_queue', reports);
+      const stored = await idbGet('walja_report_queue', []);
+      const storedIds = new Set(stored.map(r => r.client_id));
+      const missing = [...originalIds].filter(id => !storedIds.has(id));
+      const extra = [...storedIds].filter(id => !originalIds.has(id));
+      return {
+        ok: true,
+        input: originalIds.size,
+        stored: stored.length,
+        unique: storedIds.size,
+        missing: missing.length,
+        extra: extra.length
+      };
+    });
+    expect(result.ok).toBe(true);
+    expect(result.input).toBe(10000);
+    expect(result.stored).toBe(10000);
+    expect(result.unique).toBe(10000);
+    expect(result.missing).toBe(0);
+    expect(result.extra).toBe(0);
+  });
     await page.goto('http://localhost:8080/index.html');
     const result = await page.evaluate(async () => {
       if (typeof idbSet !== 'function' || typeof idbGet !== 'function') return { ok: false };

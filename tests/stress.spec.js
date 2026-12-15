@@ -41,23 +41,6 @@ test.describe('Report queue integrity', () => {
     expect(result.duplicates).toBe(0);
   });
 
-  test('rejection decisions persist across reload', async ({ page }) => {
-    await page.goto('http://localhost:8080/index.html');
-    await page.evaluate(async () => {
-      if (typeof idbSet === 'function') {
-        await idbSet('walja_rejected_ids_testuser', ['reject-1', 'reject-2', 'reject-3']);
-      }
-    });
-    await page.reload();
-    const result = await page.evaluate(async () => {
-      if (typeof idbGet !== 'function') return { ok: false, count: 0 };
-      const stored = await idbGet('walja_rejected_ids_testuser', []);
-      return { ok: true, count: stored.length };
-    });
-    expect(result.ok).toBe(true);
-    expect(result.count).toBe(3);
-  });
-
   test('10k reports integrity with ID matching', async ({ page }) => {
     await page.goto('http://localhost:8080/index.html');
     const result = await page.evaluate(async () => {
@@ -90,18 +73,17 @@ test.describe('Report queue integrity', () => {
     expect(result.missing).toBe(0);
     expect(result.extra).toBe(0);
   });
+
+  test('account isolation prevents cross-user report leakage', async ({ page }) => {
     await page.goto('http://localhost:8080/index.html');
     const result = await page.evaluate(async () => {
       if (typeof idbSet !== 'function' || typeof idbGet !== 'function') return { ok: false };
-      // User A reports
       await idbSet('walja_report_queue_userA', [
         { client_id: 'a1', beach: 'BeachA', answers: { chairs: 'yes' }, user_id: 'userA' }
       ]);
-      // User B reports
       await idbSet('walja_report_queue_userB', [
         { client_id: 'b1', beach: 'BeachB', answers: { chairs: 'no' }, user_id: 'userB' }
       ]);
-      // Anonymous
       await idbSet('walja_report_queue', [
         { client_id: 'anon1', beach: 'BeachAnon', answers: {}, user_id: null }
       ]);
@@ -118,6 +100,25 @@ test.describe('Report queue integrity', () => {
     expect(result.anonCount).toBe(1);
     expect(result.leakage).toBe(false);
   });
+
+  test('rejection decisions persist across reload', async ({ page }) => {
+    await page.goto('http://localhost:8080/index.html');
+    await page.evaluate(async () => {
+      if (typeof idbSet === 'function') {
+        await idbSet('walja_rejected_ids_testuser', ['reject-1', 'reject-2', 'reject-3']);
+      }
+    });
+    await page.reload();
+    const result = await page.evaluate(async () => {
+      if (typeof idbGet !== 'function') return { ok: false, count: 0 };
+      const stored = await idbGet('walja_rejected_ids_testuser', []);
+      return { ok: true, count: stored.length };
+    });
+    expect(result.ok).toBe(true);
+    expect(result.count).toBe(3);
+  });
+
+  test('queue survives simulated restart with persistent context', async () => {
     const userDataDir = path.join(__dirname, '.pw-user-data');
     if (fs.existsSync(userDataDir)) fs.rmSync(userDataDir, { recursive: true, force: true });
 
@@ -135,7 +136,6 @@ test.describe('Report queue integrity', () => {
     });
     await browser.close();
 
-    // Restart with same user data directory
     const browser2 = await chromium.launchPersistentContext(userDataDir, { headless: true });
     const page2 = await browser2.newPage();
     await page2.goto('http://localhost:8080/index.html');

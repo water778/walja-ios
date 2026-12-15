@@ -4555,52 +4555,44 @@
       if (typeof supabaseGetUser !== 'function') return false;
       const user = await supabaseGetUser();
       if (!user?.id) return false;
-      const userKey = user.id;
-      const consentedIds = await idbGet('walja_consented_ids_' + userKey, []);
-      const rejectedIds = await idbGet('walja_rejected_ids_' + userKey, []);
-      const legacyRejected = await idbGet('walja_rejected_ids_legacy', []);
-      const allRejected = [...new Set([...rejectedIds, ...legacyRejected])];
-      if (!consentedIds.length) return true;
-
       const expectedUserId = user.id;
+      const userKey = expectedUserId;
 
-      // Single transaction: update queue, reports, and clear consented
+      // Read all consent/rejection data inside the same transaction that will update
       const success = await idbMultiUpdate([
-        {
-          key: 'walja_report_queue',
-          fallback: [],
-          updater: (queue) => queue.map(r => {
-            if (!r.user_id && consentedIds.includes(r.client_id) && !allRejected.includes(r.client_id)) {
+        { key: 'walja_consented_ids_' + userKey, fallback: [] },
+        { key: 'walja_rejected_ids_' + userKey, fallback: [] },
+        { key: 'walja_rejected_ids_legacy', fallback: [] },
+        { key: 'walja_report_queue', fallback: [] },
+        { key: 'walja_reports', fallback: [] }
+      ].map((op, idx) => ({
+        ...op,
+        updater: (current, allResults) => {
+          // First three are reads only for the last two updates
+          if (idx < 3) return current;
+          const consented = allResults[0] || [];
+          const rejected = allResults[1] || [];
+          const legacy = allResults[2] || [];
+          const allRejected = [...new Set([...rejected, ...legacy])];
+          if (!consented.length) return current;
+          return (current || []).map(r => {
+            if (!r.user_id && consented.includes(r.client_id) && !allRejected.includes(r.client_id)) {
               return { ...r, user_id: expectedUserId, anonymous: false };
             }
             return r;
-          })
-        },
-        {
-          key: 'walja_reports',
-          fallback: [],
-          updater: (local) => local.map(r => {
-            if (!r.user_id && consentedIds.includes(r.client_id) && !allRejected.includes(r.client_id)) {
-              return { ...r, user_id: expectedUserId, anonymous: false };
-            }
-            return r;
-          })
-        },
-        {
-          key: 'walja_consented_ids_' + userKey,
-          fallback: [],
-          updater: () => []
+          });
         }
-      ]);
+      })));
 
       if (!success) return false;
 
-      // Verify identity (including anonymous → logged-in transition)
+      // Clear consented only if user still matches
       const currentUser = await supabaseGetUser();
       if (!currentUser || currentUser.id !== expectedUserId) {
-        console.warn('Account changed during reassignment');
+        console.warn('Account changed during reassignment; consent retained');
         return false;
       }
+      await idbSet('walja_consented_ids_' + userKey, []);
       return true;
     }
 
@@ -4609,8 +4601,8 @@
         if (syncInProgress) return false;
         syncInProgress = true;
         if (syncChannel) syncChannel.postMessage('sync-start');
+        let stillOwnLock = true;
         try {
-          // Capture user at start
           const startUser = typeof supabaseGetUser === 'function' ? await supabaseGetUser() : null;
           const startUserId = startUser?.id || null;
 
@@ -4620,13 +4612,21 @@
 
           const syncedIds = new Set();
           for (const report of initialQueue) {
-            // Abort if account switched mid-sync
-            if (startUserId) {
-              const nowUser = await supabaseGetUser();
-              if (!nowUser || nowUser.id !== startUserId) {
-                console.warn('Account switched during sync; aborting');
+            // Check lock ownership periodically
+            if (!navigator.locks) {
+              const lease = await idbGet('walja_sync_lease', null);
+              if (!lease || lease.expires < Date.now()) {
+                stillOwnLock = false;
+                console.warn('Lost lease lock during sync');
                 break;
               }
+            }
+            // Abort on any account change (including anonymous → logged-in)
+            const nowUser = typeof supabaseGetUser === 'function' ? await supabaseGetUser() : null;
+            const nowId = nowUser?.id || null;
+            if (nowId !== startUserId) {
+              console.warn('Account changed during sync (incl. anonymous→login); aborting');
+              break;
             }
             const result = await supabaseSaveBeachReport(report);
             if (!result.error || result.duplicate) {
@@ -4634,15 +4634,17 @@
             }
           }
 
-          const updated = await idbUpdate('walja_report_queue', (currentQueue) => {
-            return (currentQueue || []).filter(r => !syncedIds.has(r.client_id));
-          }, []);
+          if (stillOwnLock) {
+            await idbUpdate('walja_report_queue', (currentQueue) => {
+              return (currentQueue || []).filter(r => !syncedIds.has(r.client_id));
+            }, []);
+          }
 
           const remaining = await idbGet('walja_report_queue', []);
-          if (remaining.length > 0 && syncedIds.size > 0) {
+          if (remaining.length > 0 && syncedIds.size > 0 && stillOwnLock) {
             setTimeout(() => syncReportQueue(), 100);
           }
-          return updated && remaining.length === 0;
+          return stillOwnLock && remaining.length === 0;
         } finally {
           syncInProgress = false;
           if (syncChannel) syncChannel.postMessage('sync-end');
@@ -4932,9 +4934,15 @@
             req.onerror = () => rej(req.error);
           }));
           Promise.all(gets).then(results => {
+            const values = results.map(r => r.value);
             results.forEach((r, i) => {
-              const next = ops[i].updater(r.value);
-              store.put(next, r.key);
+              try {
+                const next = ops[i].updater(r.value, values);
+                store.put(next, r.key);
+              } catch (err) {
+                tx.abort();
+                reject(err);
+              }
             });
           }).catch(reject);
           tx.oncomplete = () => resolve(true);

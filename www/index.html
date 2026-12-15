@@ -2439,6 +2439,7 @@
         fillBusinessFields: "Por favor complete el nombre del negocio, la playa y el país",
         businessRegistered: "¡Negocio registrado!",
         reportSaved: "¡Gracias! Informe guardado con éxito.",
+        reportSavedOffline: "Guardado localmente. Se sincronizará al conectarse.",
       },
       pt: {
         searchPlaceholder: "País ou nome da praia...",
@@ -2545,6 +2546,7 @@
         fillBusinessFields: "Por favor preencha o nome do negócio, a praia e o país",
         businessRegistered: "Negócio registrado!",
         reportSaved: "Obrigado! Relatório salvo com sucesso.",
+        reportSavedOffline: "Salvo localmente. Sincronizará quando online.",
       },
       it: {
         searchPlaceholder: "Paese o nome della spiaggia...",
@@ -2651,6 +2653,7 @@
         fillBusinessFields: "Compila il nome dell'attività, la spiaggia e il paese",
         businessRegistered: "Attività registrata!",
         reportSaved: "Grazie! Rapporto salvato con successo.",
+        reportSavedOffline: "Salvato localmente. Si sincronizzerà online.",
       },
       de: {
         searchPlaceholder: "Land oder Strandname...",
@@ -2757,6 +2760,7 @@
         fillBusinessFields: "Bitte Firmenname, Strand und Land ausfüllen",
         businessRegistered: "Unternehmen registriert!",
         reportSaved: "Danke! Bericht erfolgreich gespeichert.",
+        reportSavedOffline: "Lokal gespeichert. Synchronisiert bei Verbindung.",
       },
       el: {
         searchPlaceholder: "Χώρα ή όνομα παραλίας...",
@@ -2863,6 +2867,7 @@
         fillBusinessFields: "Συμπληρώστε το όνομα της επιχείρησης, την παραλία και τη χώρα",
         businessRegistered: "Η επιχείρηση καταχωρήθηκε!",
         reportSaved: "Ευχαριστούμε! Η αναφορά αποθηκεύτηκε.",
+        reportSavedOffline: "Αποθηκεύτηκε τοπικά. Θα συγχρονιστεί online.",
       },
       th: {
         searchPlaceholder: "ประเทศหรือชื่อชายหาด...",
@@ -2969,6 +2974,7 @@
         fillBusinessFields: "กรุณากรอกชื่อธุรกิจ ชายหาด และประเทศ",
         businessRegistered: "ลงทะเบียนธุรกิจแล้ว!",
         reportSaved: "ขอบคุณ! บันทึกรายงานสำเร็จ",
+        reportSavedOffline: "บันทึกในเครื่อง จะซิงค์เมื่อออนไลน์",
       },
       ru: {
         searchPlaceholder: "Страна или название пляжа...",
@@ -3075,6 +3081,7 @@
         fillBusinessFields: "Заполните название бизнеса, пляж и страну",
         businessRegistered: "Бизнес зарегистрирован!",
         reportSaved: "Спасибо! Отчёт успешно сохранён.",
+        reportSavedOffline: "Сохранено локально. Синхронизируется при подключении.",
       },
       tr: {
         searchPlaceholder: "Ülke veya plaj adı...",
@@ -3181,6 +3188,7 @@
         fillBusinessFields: "İşletme adı, plaj ve ülkeyi doldurun",
         businessRegistered: "İşletme kaydedildi!",
         reportSaved: "Teşekkürler! Rapor başarıyla kaydedildi.",
+        reportSavedOffline: "Yerel olarak kaydedildi. Çevrimiçi olunca senkronize edilecek.",
       },
       ja: {
         searchPlaceholder: "国またはビーチ名...",
@@ -3287,6 +3295,7 @@
         fillBusinessFields: "ビジネス名、ビーチ、国を入力してください",
         businessRegistered: "ビジネスが登録されました！",
         reportSaved: "ありがとうございます！レポートが保存されました。",
+        reportSavedOffline: "ローカルに保存。オンライン時に同期します。",
       },
       zh: {
         searchPlaceholder: "国家或海滩名称...",
@@ -3393,6 +3402,7 @@
         fillBusinessFields: "请填写商家名称、海滩和国家",
         businessRegistered: "商家已注册！",
         reportSaved: "谢谢！报告已成功保存。",
+        reportSavedOffline: "已本地保存。联网后将同步。",
       }
     };
 
@@ -4425,11 +4435,25 @@
     async function saveBeachSurvey() {
       try {
         const beach = currentBeach || 'unknown';
+        // Stable client_id for this submission attempt
+        let clientId = document.getElementById('survey-client-id')?.value;
+        if (!clientId) {
+          clientId = Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+          let idInput = document.getElementById('survey-client-id');
+          if (!idInput) {
+            idInput = document.createElement('input');
+            idInput.type = 'hidden';
+            idInput.id = 'survey-client-id';
+            document.getElementById('modal-body').appendChild(idInput);
+          }
+          idInput.value = clientId;
+        }
+        
         const report = { 
           beach, 
           time: new Date().toLocaleString(), 
           answers: {},
-          client_id: Date.now().toString(36) + Math.random().toString(36).slice(2, 8)
+          client_id: clientId
         };
         
         const radioNames = new Set();
@@ -4441,42 +4465,48 @@
           report.answers[id] = sel ? sel.value : 'unknown';
         });
 
-        // Try Supabase first
-        let remoteSaved = false;
-        if (typeof supabaseSaveBeachReport === 'function') {
-          const result = await supabaseSaveBeachReport(report);
-          remoteSaved = !result.error;
+        // Save to local queue first
+        let queue = safeGetJSON('walja_report_queue');
+        if (!queue.some(r => r.client_id === clientId)) {
+          queue.push(report);
+          safeSetJSON('walja_report_queue', queue);
         }
 
-        // Always save locally as backup
-        let reports = safeGetJSON('walja_reports');
-        // Prevent duplicates by client_id
-        if (!reports.some(r => r.client_id === report.client_id)) {
-          reports.unshift(report);
-          reports = reports.slice(0, 50);
-        }
-        const localSaved = safeSetJSON('walja_reports', reports);
+        // Try sync
+        const synced = await syncReportQueue();
 
         const resultEl = document.getElementById('survey-result');
         const t = { ...(translations.en || {}), ...(translations[currentLang] || {}) };
 
-        if (!remoteSaved && !localSaved) {
-          if (resultEl) resultEl.innerHTML = '<strong style="color:#c0392b;">' + (t.errorSavingReport || 'Error saving report.') + '</strong>';
-          return;
-        }
-
-        if (resultEl) {
-          const msg = remoteSaved ? (t.reportSaved || 'Thank you! Report saved.') : (t.reportSavedOffline || 'Saved locally. Will sync when online.');
-          resultEl.innerHTML = '<strong style="color:#0D7377;">' + msg + '</strong>';
+        if (synced) {
+          if (resultEl) resultEl.innerHTML = '<strong style="color:#0D7377;">' + (t.reportSaved || 'Thank you! Report saved.') + '</strong>';
           updateLatestReportDisplay();
+          setTimeout(() => document.getElementById('modal').classList.remove('open'), 1200);
+        } else {
+          if (resultEl) resultEl.innerHTML = '<strong style="color:#e67e22;">' + (t.reportSavedOffline || 'Saved locally. Will sync when online.') + '</strong>';
         }
-        setTimeout(() => {
-          document.getElementById('modal').classList.remove('open');
-        }, 1200);
       } catch (e) {
         const t = { ...(translations.en || {}), ...(translations[currentLang] || {}) };
         alert(t.errorSavingReport || 'Error saving report. Please try again.');
       }
+    }
+
+    async function syncReportQueue() {
+      const queue = safeGetJSON('walja_report_queue');
+      if (!queue.length) return true;
+      if (typeof supabaseSaveBeachReport !== 'function') return false;
+      
+      let allSynced = true;
+      const remaining = [];
+      for (const report of queue) {
+        const result = await supabaseSaveBeachReport(report);
+        if (result.error) {
+          remaining.push(report);
+          allSynced = false;
+        }
+      }
+      safeSetJSON('walja_report_queue', remaining);
+      return allSynced && remaining.length === 0;
     }
 
     function openChat() {
@@ -5351,7 +5381,8 @@
     function closeModal() { document.getElementById('modal').classList.remove('open'); }
 
     // Initialize
-    setTimeout(() => { applyTranslations('en'); updateFavButton(); initSupabase(); }, 100);
+    window.addEventListener('online', () => { syncReportQueue(); });
+    setTimeout(() => { syncReportQueue(); }, 2000);
     // Attach search listener
     const searchInput = document.getElementById('beach-search');
     if (searchInput) {

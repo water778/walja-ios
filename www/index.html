@@ -4437,9 +4437,15 @@
         let reports = safeGetJSON('walja_reports');
         reports.unshift(report);
         reports = reports.slice(0, 50);
-        safeSetJSON('walja_reports', reports);
+        const saved = safeSetJSON('walja_reports', reports);
 
         const result = document.getElementById('survey-result');
+        if (!saved) {
+          const t = { ...(translations.en || {}), ...(translations[currentLang] || {}) };
+          if (result) result.innerHTML = '<strong style="color:#c0392b;">' + (t.errorSavingReport || 'Error saving report. Please try again.') + '</strong>';
+          return;
+        }
+
         if (result) {
           const t = { ...(translations.en || {}), ...(translations[currentLang] || {}) };
           result.innerHTML = '<strong style="color:#0D7377;">' + (t.reportSaved || 'Thank you! Report saved successfully.') + '</strong>';

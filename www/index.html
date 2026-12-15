@@ -4495,24 +4495,24 @@
           report.answers[id] = sel ? sel.value : 'unknown';
         });
 
-        // Save to local queue first — verify success
+        // Save to local queue first — atomic
         const resultEl = document.getElementById('survey-result');
         const t = { ...(translations.en || {}), ...(translations[currentLang] || {}) };
-        let queue = await idbGet('walja_report_queue', []);
-        if (!queue.some(r => r.client_id === clientId)) {
-          queue.push(report);
-          const queued = await idbSet('walja_report_queue', queue);
-          if (!queued) {
-            if (resultEl) resultEl.innerHTML = '<strong style="color:#c0392b;">' + (t.errorSavingReport || 'Error saving report.') + '</strong>';
-            return;
-          }
+        const queued = await idbUpdate('walja_report_queue', (queue) => {
+          const q = queue || [];
+          if (!q.some(r => r.client_id === clientId)) q.push(report);
+          return q;
+        }, []);
+        if (!queued) {
+          if (resultEl) resultEl.innerHTML = '<strong style="color:#c0392b;">' + (t.errorSavingReport || 'Error saving report.') + '</strong>';
+          return;
         }
-        // Also keep in local reports log
-        let localLog = await idbGet('walja_reports', []);
-        if (!localLog.some(r => r.client_id === clientId)) {
-          localLog.unshift(report);
-          await idbSet('walja_reports', localLog.slice(0, 100));
-        }
+        // Also keep in local reports log — atomic
+        await idbUpdate('walja_reports', (localLog) => {
+          const log = localLog || [];
+          if (!log.some(r => r.client_id === clientId)) log.unshift(report);
+          return log.slice(0, 100);
+        }, []);
 
         // Try sync
         const synced = await syncReportQueue();
@@ -4559,70 +4559,89 @@
       const consentedIds = await idbGet('walja_consented_ids_' + userKey, []);
       const rejectedIds = await idbGet('walja_rejected_ids_' + userKey, []);
       if (!consentedIds.length) return true;
-      
-      const queueBackup = await idbGet('walja_report_queue', []);
-      const localBackup = await idbGet('walja_reports', []);
-      
-      const queue = JSON.parse(JSON.stringify(queueBackup));
-      const local = JSON.parse(JSON.stringify(localBackup));
-      let changed = false;
-      
-      queue.forEach(r => {
-        if (!r.user_id && consentedIds.includes(r.client_id) && !rejectedIds.includes(r.client_id)) {
-          r.user_id = user.id;
-          r.anonymous = false;
-          changed = true;
+
+      // Capture user id at start to detect account switch
+      const expectedUserId = user.id;
+
+      const success = await idbMultiUpdate([
+        {
+          key: 'walja_report_queue',
+          fallback: [],
+          updater: (queue) => queue.map(r => {
+            if (!r.user_id && consentedIds.includes(r.client_id) && !rejectedIds.includes(r.client_id)) {
+              return { ...r, user_id: expectedUserId, anonymous: false };
+            }
+            return r;
+          })
+        },
+        {
+          key: 'walja_reports',
+          fallback: [],
+          updater: (local) => local.map(r => {
+            if (!r.user_id && consentedIds.includes(r.client_id) && !rejectedIds.includes(r.client_id)) {
+              return { ...r, user_id: expectedUserId, anonymous: false };
+            }
+            return r;
+          })
         }
-      });
-      local.forEach(r => {
-        if (!r.user_id && consentedIds.includes(r.client_id) && !rejectedIds.includes(r.client_id)) {
-          r.user_id = user.id;
-          r.anonymous = false;
-          changed = true;
-        }
-      });
-      
-      if (!changed) return true;
-      
-      const qSaved = await idbSet('walja_report_queue', queue);
-      const lSaved = await idbSet('walja_reports', local);
-      
-      if (!qSaved || !lSaved) {
-        await idbSet('walja_report_queue', queueBackup);
-        await idbSet('walja_reports', localBackup);
+      ]);
+
+      if (!success) return false;
+
+      // Verify user did not change before clearing consented list
+      const currentUser = await supabaseGetUser();
+      if (!currentUser || currentUser.id !== expectedUserId) {
+        console.warn('Account switched during reassignment; consent list retained');
         return false;
       }
       await idbSet('walja_consented_ids_' + userKey, []);
       return true;
     }
+
     async function syncReportQueue() {
-      if (syncInProgress) return false;
-      syncInProgress = true;
-      if (syncChannel) syncChannel.postMessage('sync-start');
-      try {
-        const initialQueue = await idbGet('walja_report_queue', []);
-        if (!initialQueue.length) return true;
-        if (typeof supabaseSaveBeachReport !== 'function') return false;
-        
-        const syncedIds = new Set();
-        for (const report of initialQueue) {
-          const result = await supabaseSaveBeachReport(report);
-          if (!result.error || result.duplicate) {
-            syncedIds.add(report.client_id);
+      return acquireSyncLock(async () => {
+        if (syncInProgress) return false;
+        syncInProgress = true;
+        if (syncChannel) syncChannel.postMessage('sync-start');
+        try {
+          // Capture user at start
+          const startUser = typeof supabaseGetUser === 'function' ? await supabaseGetUser() : null;
+          const startUserId = startUser?.id || null;
+
+          const initialQueue = await idbGet('walja_report_queue', []);
+          if (!initialQueue.length) return true;
+          if (typeof supabaseSaveBeachReport !== 'function') return false;
+
+          const syncedIds = new Set();
+          for (const report of initialQueue) {
+            // Abort if account switched mid-sync
+            if (startUserId) {
+              const nowUser = await supabaseGetUser();
+              if (!nowUser || nowUser.id !== startUserId) {
+                console.warn('Account switched during sync; aborting');
+                break;
+              }
+            }
+            const result = await supabaseSaveBeachReport(report);
+            if (!result.error || result.duplicate) {
+              syncedIds.add(report.client_id);
+            }
           }
+
+          const updated = await idbUpdate('walja_report_queue', (currentQueue) => {
+            return (currentQueue || []).filter(r => !syncedIds.has(r.client_id));
+          }, []);
+
+          const remaining = await idbGet('walja_report_queue', []);
+          if (remaining.length > 0 && syncedIds.size > 0) {
+            setTimeout(() => syncReportQueue(), 100);
+          }
+          return updated && remaining.length === 0;
+        } finally {
+          syncInProgress = false;
+          if (syncChannel) syncChannel.postMessage('sync-end');
         }
-        
-        const currentQueue = await idbGet('walja_report_queue', []);
-        const remaining = currentQueue.filter(r => !syncedIds.has(r.client_id));
-        const saved = await idbSet('walja_report_queue', remaining);
-        if (remaining.length > 0 && remaining.length < currentQueue.length) {
-          setTimeout(() => syncReportQueue(), 100);
-        }
-        return saved && remaining.length === 0;
-      } finally {
-        syncInProgress = false;
-        if (syncChannel) syncChannel.postMessage('sync-end');
-      }
+      });
     }
 
     function openChat() {
@@ -4823,6 +4842,7 @@
     const IDB_NAME = 'walja_db';
     const IDB_STORE = 'kv';
     let idbPromise = null;
+    let migrationDone = false;
 
     function openIDB() {
       if (idbPromise) return idbPromise;
@@ -4838,13 +4858,15 @@
     async function idbGet(key, fallback = []) {
       try {
         const db = await openIDB();
-        return new Promise((resolve) => {
+        return new Promise((resolve, reject) => {
           const tx = db.transaction(IDB_STORE, 'readonly');
           const req = tx.objectStore(IDB_STORE).get(key);
           req.onsuccess = () => resolve(req.result !== undefined ? req.result : fallback);
-          req.onerror = () => resolve(fallback);
+          req.onerror = () => reject(req.error);
+          tx.onabort = () => reject(tx.error || new Error('Transaction aborted'));
         });
       } catch (e) {
+        console.warn('idbGet error:', key, e);
         return fallback;
       }
     }
@@ -4852,20 +4874,97 @@
     async function idbSet(key, data) {
       try {
         const db = await openIDB();
-        return new Promise((resolve) => {
+        return new Promise((resolve, reject) => {
           const tx = db.transaction(IDB_STORE, 'readwrite');
           tx.objectStore(IDB_STORE).put(data, key);
           tx.oncomplete = () => resolve(true);
-          tx.onerror = () => resolve(false);
+          tx.onerror = () => reject(tx.error);
+          tx.onabort = () => reject(tx.error || new Error('Transaction aborted'));
         });
       } catch (e) {
+        console.warn('idbSet error:', key, e);
         return false;
       }
     }
 
-    // Migrate critical keys from localStorage to IndexedDB on first use
+    // Atomic read-modify-write in a single transaction
+    async function idbUpdate(key, updater, fallback = []) {
+      try {
+        const db = await openIDB();
+        return new Promise((resolve, reject) => {
+          const tx = db.transaction(IDB_STORE, 'readwrite');
+          const store = tx.objectStore(IDB_STORE);
+          const getReq = store.get(key);
+          getReq.onsuccess = () => {
+            const current = getReq.result !== undefined ? getReq.result : fallback;
+            const next = updater(current);
+            store.put(next, key);
+          };
+          getReq.onerror = () => reject(getReq.error);
+          tx.oncomplete = () => resolve(true);
+          tx.onerror = () => reject(tx.error);
+          tx.onabort = () => reject(tx.error || new Error('Transaction aborted'));
+        });
+      } catch (e) {
+        console.warn('idbUpdate error:', key, e);
+        return false;
+      }
+    }
+
+    // Multi-key atomic update in one transaction
+    async function idbMultiUpdate(ops) {
+      try {
+        const db = await openIDB();
+        return new Promise((resolve, reject) => {
+          const tx = db.transaction(IDB_STORE, 'readwrite');
+          const store = tx.objectStore(IDB_STORE);
+          const gets = ops.map(op => new Promise((res, rej) => {
+            const req = store.get(op.key);
+            req.onsuccess = () => res({ key: op.key, value: req.result !== undefined ? req.result : (op.fallback || []) });
+            req.onerror = () => rej(req.error);
+          }));
+          Promise.all(gets).then(results => {
+            results.forEach((r, i) => {
+              const next = ops[i].updater(r.value);
+              store.put(next, r.key);
+            });
+          }).catch(reject);
+          tx.oncomplete = () => resolve(true);
+          tx.onerror = () => reject(tx.error);
+          tx.onabort = () => reject(tx.error || new Error('Transaction aborted'));
+        });
+      } catch (e) {
+        console.warn('idbMultiUpdate error:', e);
+        return false;
+      }
+    }
+
+    // Web Locks API with IDB lease fallback
+    async function acquireSyncLock(callback) {
+      if (navigator.locks) {
+        return navigator.locks.request('walja_sync_lock', { ifAvailable: true }, async (lock) => {
+          if (!lock) return false;
+          return await callback();
+        });
+      }
+      // Fallback: IDB lease lock with 30s expiry
+      const lockKey = 'walja_sync_lease';
+      const now = Date.now();
+      const existing = await idbGet(lockKey, null);
+      if (existing && existing.expires > now) return false;
+      await idbSet(lockKey, { expires: now + 30000 });
+      try {
+        return await callback();
+      } finally {
+        await idbSet(lockKey, null);
+      }
+    }
+
+    // Migrate critical keys from localStorage to IndexedDB
+    // Old rejection/consent keys are stored under a legacy prefix so they are not attributed to any account
     async function migrateToIDB() {
-      const keys = ['walja_report_queue', 'walja_reports', 'walja_consented_ids', 'walja_rejected_ids'];
+      if (migrationDone) return;
+      const keys = ['walja_report_queue', 'walja_reports'];
       for (const key of keys) {
         const existing = await idbGet(key, null);
         if (existing === null) {
@@ -4873,6 +4972,18 @@
           if (ls !== null) await idbSet(key, ls);
         }
       }
+      // Legacy consent/rejection stored under explicit legacy key, not assigned to any user
+      const legacyRejected = safeGetJSON('walja_rejected_ids', null);
+      if (legacyRejected) {
+        const existing = await idbGet('walja_rejected_ids_legacy', null);
+        if (existing === null) await idbSet('walja_rejected_ids_legacy', legacyRejected);
+      }
+      const legacyConsented = safeGetJSON('walja_consented_ids', null);
+      if (legacyConsented) {
+        const existing = await idbGet('walja_consented_ids_legacy', null);
+        if (existing === null) await idbSet('walja_consented_ids_legacy', legacyConsented);
+      }
+      migrationDone = true;
     }
 
     function loadProfileContent() {
@@ -5584,14 +5695,16 @@
 
     // Initialize
     window.addEventListener('online', () => { syncReportQueue(); });
-    setTimeout(() => { syncReportQueue(); }, 2000);
+    // Wait for migration before any sync
+    (async () => {
+      await migrateToIDB();
+      setTimeout(() => { syncReportQueue(); }, 500);
+    })();
     // Attach search listener
     const searchInput = document.getElementById('beach-search');
     if (searchInput) {
       searchInput.addEventListener('input', showSuggestions);
     }
-    // Migrate critical data to IndexedDB on startup
-    migrateToIDB();
   </script>
 </body>
 </html>

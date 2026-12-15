@@ -4528,9 +4528,14 @@
       if (typeof supabaseGetUser !== 'function') return false;
       const user = await supabaseGetUser();
       if (!user?.id) return false;
-      const queue = safeGetJSON('walja_report_queue');
-      const local = safeGetJSON('walja_reports');
+      
+      const queueBackup = safeGetJSON('walja_report_queue');
+      const localBackup = safeGetJSON('walja_reports');
+      
+      const queue = JSON.parse(JSON.stringify(queueBackup));
+      const local = JSON.parse(JSON.stringify(localBackup));
       let changed = false;
+      
       queue.forEach(r => {
         if (!r.user_id) {
           r.user_id = user.id;
@@ -4545,10 +4550,17 @@
           changed = true;
         }
       });
-      if (changed) {
-        const qSaved = safeSetJSON('walja_report_queue', queue);
-        const lSaved = safeSetJSON('walja_reports', local);
-        return qSaved && lSaved;
+      
+      if (!changed) return true;
+      
+      const qSaved = safeSetJSON('walja_report_queue', queue);
+      const lSaved = safeSetJSON('walja_reports', local);
+      
+      if (!qSaved || !lSaved) {
+        // Rollback on partial failure
+        safeSetJSON('walja_report_queue', queueBackup);
+        safeSetJSON('walja_reports', localBackup);
+        return false;
       }
       return true;
     }
@@ -4665,6 +4677,11 @@
       document.getElementById('chat-messages').style.display = 'block';
       document.getElementById('chat-input').style.display = 'flex';
       sending = false;
+      
+      // Reassign anonymous reports to this user after consent
+      if (typeof reassignPendingReports === 'function') {
+        reassignPendingReports();
+      }
     }
 
     function showError(msg) {

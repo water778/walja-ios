@@ -3103,6 +3103,15 @@
 
     async function confirmPaidBooking(service, price) {
       const date = document.getElementById('booking-date').value || 'TBD';
+      
+      if (supabaseClient) {
+        const check = await supabaseCheckBookingConflict(service, currentBeach, date);
+        if (check.conflict) {
+          alert('This service is already booked for the selected date. Please choose another date.');
+          return;
+        }
+      }
+      
       const booking = {
         id: 'WJ-' + Math.random().toString(36).substr(2, 6).toUpperCase(),
         service, price, date,
@@ -3450,7 +3459,7 @@
       err.style.display = 'block';
     }
 
-    function showForgotPassword() {
+    async function showForgotPassword() {
       const email = document.getElementById('email').value.trim();
       if (!email) {
         showError('Enter your email first, then click Forgot password');
@@ -3461,14 +3470,23 @@
         return;
       }
       document.getElementById('auth-error').style.display = 'none';
+      
+      let message = 'Demo mode: No email sent.';
+      if (supabaseClient) {
+        const result = await supabaseResetPassword(email);
+        message = result.error ? 'Error: ' + result.error.message : 'Reset link sent to your email.';
+      }
+      
       document.getElementById('modal-body').innerHTML = `
         <h3>Reset Password</h3>
-        <p style="color:var(--muted);margin:12px 0;">Demo mode: In production, a reset link would be sent to:</p>
+        <p style="color:var(--muted);margin:12px 0;">${message}</p>
         <div style="background:#f0fafa;padding:12px;border-radius:8px;margin:12px 0;text-align:center;">
           <strong>${email}</strong>
         </div>
-        <p style="font-size:13px;color:var(--muted);">This is a local demo. No email is sent. In production, this would trigger a password reset flow.</p>
         <button onclick="closeModal()" style="width:100%;padding:12px;background:#0D7377;color:white;border:0;border-radius:10px;margin-top:12px;">OK</button>
+      `;
+      document.getElementById('modal').classList.add('open');
+    }
       `;
       document.getElementById('modal').classList.add('open');
     }

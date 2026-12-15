@@ -76,8 +76,22 @@ async function supabaseSendMessage(message) {
   return { data, error };
 }
 
-async function supabaseGetMessages(beach) {
-  if (!supabaseClient) return { data: [], error: null };
-  const { data, error } = await supabaseClient.from('chat_messages').select('*').eq('beach', beach).order('created_at', { ascending: true }).limit(100);
+async function supabaseResetPassword(email) {
+  if (!supabaseClient) return { error: 'Supabase not configured' };
+  const { data, error } = await supabaseClient.auth.resetPasswordForEmail(email);
   return { data, error };
+}
+
+function supabaseSubscribeChat(beach, callback) {
+  if (!supabaseClient) return null;
+  return supabaseClient
+    .channel('chat-' + beach)
+    .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'chat_messages', filter: `beach=eq.${beach}` }, callback)
+    .subscribe();
+}
+
+async function supabaseCheckBookingConflict(service, beach, date) {
+  if (!supabaseClient) return { conflict: false };
+  const { data } = await supabaseClient.from('bookings').select('id').eq('service', service).eq('beach', beach).eq('date', date).eq('status', 'confirmed').limit(1);
+  return { conflict: data && data.length > 0 };
 }

@@ -2061,7 +2061,23 @@
         notSure: "Not sure",
         submitReport: "Submit Report",
         reportTitle: "Report Conditions",
-        reportHelp: "Help others by sharing what you see right now."
+        reportHelp: "Help others by sharing what you see right now.",
+        confirmBooking: "Confirm Booking",
+        payAndBook: "Pay & Book",
+        bookingPending: "Booking Pending",
+        password: "Password",
+        forgotPassword: "Forgot password?",
+        welcomeChat: "Welcome to the beach group. Chat with others currently at the beach.",
+        weatherUnavailable: "Weather unavailable",
+        calm: "Calm",
+        moderate: "Moderate",
+        rough: "Rough",
+        light: "Light",
+        strong: "Strong",
+        high: "High",
+        loginRequired: "Please log in to continue",
+        bookingFailed: "Booking failed",
+        noBusiness: "No active businesses for this service at this beach"
       },
       ar: {
         searchPlaceholder: "اسم البلد أو الشاطئ...",
@@ -2111,7 +2127,23 @@
         notSure: "غير متأكد",
         submitReport: "إرسال التقرير",
         reportTitle: "تقرير حالة الشاطئ",
-        reportHelp: "ساعد الآخرين بمشاركة ما تراه الآن."
+        reportHelp: "ساعد الآخرين بمشاركة ما تراه الآن.",
+        confirmBooking: "تأكيد الحجز",
+        payAndBook: "ادفع واحجز",
+        bookingPending: "الحجز قيد الانتظار",
+        password: "كلمة المرور",
+        forgotPassword: "نسيت كلمة المرور؟",
+        welcomeChat: "مرحبًا بك في مجموعة الشاطئ. تحدث مع الموجودين حاليًا.",
+        weatherUnavailable: "الطقس غير متاح",
+        calm: "هادئ",
+        moderate: "معتدل",
+        rough: "هائج",
+        light: "خفيف",
+        strong: "قوي",
+        high: "مرتفع",
+        loginRequired: "يرجى تسجيل الدخول للمتابعة",
+        bookingFailed: "فشل الحجز",
+        noBusiness: "لا توجد خدمات نشطة لهذه الخدمة على هذا الشاطئ"
       },
       fr: {
         searchPlaceholder: "Pays ou nom de plage...",
@@ -2161,7 +2193,23 @@
         notSure: "Pas sûr",
         submitReport: "Envoyer le rapport",
         reportTitle: "Signaler les conditions",
-        reportHelp: "Aidez les autres en partageant ce que vous voyez maintenant."
+        reportHelp: "Aidez les autres en partageant ce que vous voyez maintenant.",
+        confirmBooking: "Confirmer la réservation",
+        payAndBook: "Payer et réserver",
+        bookingPending: "Réservation en attente",
+        password: "Mot de passe",
+        forgotPassword: "Mot de passe oublié ?",
+        welcomeChat: "Bienvenue dans le groupe de la plage. Discutez avec les personnes présentes.",
+        weatherUnavailable: "Météo indisponible",
+        calm: "Calme",
+        moderate: "Modéré",
+        rough: "Agité",
+        light: "Léger",
+        strong: "Fort",
+        high: "Élevé",
+        loginRequired: "Veuillez vous connecter pour continuer",
+        bookingFailed: "Échec de la réservation",
+        noBusiness: "Aucun service actif pour ce service sur cette plage"
       },
       es: {
         searchPlaceholder: "País o nombre de playa...",
@@ -3046,12 +3094,18 @@
       if (cards.length >= 3) {
         const surfVal = cards[0].querySelector('.value');
         const surfSub = cards[0].querySelector('.sub');
-        if (surfVal) surfVal.textContent = weather.wind > 25 ? 'Rough' : weather.wind > 15 ? 'Moderate' : 'Calm';
+        if (surfVal) {
+          const t = { ...(translations.en || {}), ...(translations[currentLang] || {}) };
+          surfVal.textContent = weather.wind > 25 ? (t.rough || 'Rough') : weather.wind > 15 ? (t.moderate || 'Moderate') : (t.calm || 'Calm');
+        }
         if (surfSub) surfSub.textContent = weather.wind > 15 ? 'Windy conditions' : 'Light waves';
 
         const windVal = cards[2].querySelector('.value');
         const windSub = cards[2].querySelector('.sub');
-        if (windVal) windVal.textContent = weather.wind > 20 ? 'Strong' : weather.wind > 10 ? 'Moderate' : 'Light';
+        if (windVal) {
+          const t = { ...(translations.en || {}), ...(translations[currentLang] || {}) };
+          windVal.textContent = weather.wind > 20 ? (t.strong || 'Strong') : weather.wind > 10 ? (t.moderate || 'Moderate') : (t.light || 'Light');
+        }
         if (windSub) windSub.textContent = `${weather.wind} km/h`;
       }
     }
@@ -3176,9 +3230,10 @@
     function openPaidBooking(service, price) {
       const commission = Math.round(price * 0.1);
       const partnerShare = price - commission;
+      const t = { ...(translations.en || {}), ...(translations[currentLang] || {}) };
       
       document.getElementById('modal-body').innerHTML = `
-        <h3 style="color:#C9A227;">Confirm Booking</h3>
+        <h3 style="color:#C9A227;">${t.confirmBooking || 'Confirm Booking'}</h3>
         <div style="background:#f8f8f8;padding:16px;border-radius:12px;margin:16px 0;">
           <div style="display:flex;justify-content:space-between;margin-bottom:8px;">
             <span>Service</span>
@@ -3204,7 +3259,7 @@
         </div>
         <input type="date" id="booking-date" style="width:100%;padding:10px;border:1px solid #ddd;border-radius:8px;margin-bottom:10px;">
         <input type="time" id="booking-time" value="10:00" style="width:100%;padding:10px;border:1px solid #ddd;border-radius:8px;margin-bottom:10px;">
-        <button onclick="confirmPaidBooking('${service}', ${price})" style="width:100%;padding:12px;background:#C9A227;color:white;border:0;border-radius:10px;font-weight:600;cursor:pointer;">Pay & Book</button>
+        <button onclick="confirmPaidBooking('${service}', ${price})" style="width:100%;padding:12px;background:#C9A227;color:white;border:0;border-radius:10px;font-weight:600;cursor:pointer;">${t.payAndBook || 'Pay & Book'}</button>
         <button onclick="openPremiumServices()" style="width:100%;padding:10px;background:#eee;border:0;border-radius:10px;margin-top:8px;">← Back</button>
       `;
     }

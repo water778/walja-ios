@@ -106,14 +106,22 @@ async function supabaseSaveBeachReport(report) {
   };
   const { data, error } = await supabaseClient.from('beach_reports').insert([payload]).select();
   if (error && error.code === '23505') {
-    // Verify existing record matches before treating as success
-    const { data: existing } = await supabaseClient.from('beach_reports').select('answers').eq('client_id', report.client_id).single();
-    if (existing && JSON.stringify(existing.answers) === JSON.stringify(report.answers)) {
+    const { data: existing } = await supabaseClient.from('beach_reports').select('beach, answers, user_id').eq('client_id', report.client_id).single();
+    if (existing && deepEqual(existing.answers, report.answers) && existing.beach === report.beach && existing.user_id === (report.user_id || null)) {
       return { data: null, error: null, duplicate: true };
     }
     return { data: null, error: { message: 'client_id conflict with different content', code: '23505' }, duplicate: false };
   }
   return { data, error };
+}
+
+function deepEqual(a, b) {
+  if (a === b) return true;
+  if (typeof a !== 'object' || typeof b !== 'object' || !a || !b) return false;
+  const keysA = Object.keys(a).sort();
+  const keysB = Object.keys(b).sort();
+  if (keysA.length !== keysB.length) return false;
+  return keysA.every((k, i) => k === keysB[i] && deepEqual(a[k], b[k]));
 }
 
 async function supabaseGetBeachReports(beach) {

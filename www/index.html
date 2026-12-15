@@ -2118,7 +2118,9 @@
         fillBusinessFields: "Please fill business name, beach, and country",
         businessRegistered: "Business registered!",
         reportSaved: "Thank you! Report saved successfully.",
-        reportSavedOffline: "Saved locally. Will sync when online."
+        reportSavedOffline: "Saved locally. Will sync when online.",
+        reassignConsent: "You have",
+        anonymousReports: "anonymous reports. Assign them to your account?"
       },
       ar: {
         searchPlaceholder: "اسم البلد أو الشاطئ...",
@@ -2225,7 +2227,9 @@
         fillBusinessFields: "يرجى ملء اسم النشاط والشاطئ والبلد",
         businessRegistered: "تم تسجيل النشاط!",
         reportSaved: "شكرًا! تم حفظ التقرير بنجاح.",
-        reportSavedOffline: "تم الحفظ محليًا. سيُزامن عند الاتصال."
+        reportSavedOffline: "تم الحفظ محليًا. سيُزامن عند الاتصال.",
+        reassignConsent: "لديك",
+        anonymousReports: "تقارير مجهولة. هل تريد تعيينها لحسابك؟"
       },
       fr: {
         searchPlaceholder: "Pays ou nom de plage...",
@@ -2332,7 +2336,9 @@
         fillBusinessFields: "Veuillez remplir le nom de l'entreprise, la plage et le pays",
         businessRegistered: "Entreprise enregistrée !",
         reportSaved: "Merci ! Rapport enregistré avec succès.",
-        reportSavedOffline: "Enregistré localement. Synchronisation en ligne."
+        reportSavedOffline: "Enregistré localement. Synchronisation en ligne.",
+        reassignConsent: "Vous avez",
+        anonymousReports: "rapports anonymes. Les assigner à votre compte ?"
       },
       es: {
         searchPlaceholder: "País o nombre de playa...",
@@ -4678,9 +4684,18 @@
       document.getElementById('chat-input').style.display = 'flex';
       sending = false;
       
-      // Reassign anonymous reports to this user after consent
-      if (typeof reassignPendingReports === 'function') {
-        reassignPendingReports();
+      // Ask consent before reassigning anonymous reports
+      const queue = safeGetJSON('walja_report_queue');
+      const anonymousCount = queue.filter(r => !r.user_id).length;
+      if (anonymousCount > 0) {
+        const t = { ...(translations.en || {}), ...(translations[currentLang] || {}) };
+        const consent = confirm((t.reassignConsent || 'You have') + ' ' + anonymousCount + ' ' + (t.anonymousReports || 'anonymous reports. Assign them to your account?'));
+        if (consent && typeof reassignPendingReports === 'function') {
+          const reassigned = await reassignPendingReports();
+          if (reassigned && typeof syncReportQueue === 'function') {
+            syncReportQueue();
+          }
+        }
       }
     }
 

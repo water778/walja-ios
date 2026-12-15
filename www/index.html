@@ -4463,6 +4463,10 @@
           if (user?.id) report.user_id = user.id;
         }
         
+        // Policy: anonymous reports allowed only if no auth required
+        // If auth is configured but user not logged in, mark as anonymous
+        report.anonymous = !report.user_id;
+        
         const radioNames = new Set();
         document.querySelectorAll('#modal-body input[type="radio"]').forEach(r => {
           if (r.name) radioNames.add(r.name);
@@ -4483,6 +4487,12 @@
             if (resultEl) resultEl.innerHTML = '<strong style="color:#c0392b;">' + (t.errorSavingReport || 'Error saving report.') + '</strong>';
             return;
           }
+        }
+        // Also keep in local reports log
+        let localLog = safeGetJSON('walja_reports');
+        if (!localLog.some(r => r.client_id === clientId)) {
+          localLog.unshift(report);
+          safeSetJSON('walja_reports', localLog.slice(0, 100));
         }
 
         // Try sync
@@ -4507,9 +4517,26 @@
       return {
         queueSize: queue.length,
         localReports: local.length,
+        anonymousInQueue: queue.filter(r => !r.user_id).length,
         syncInProgress,
         online: navigator.onLine
       };
+    }
+
+    async function reassignPendingReports() {
+      if (typeof supabaseGetUser !== 'function') return;
+      const user = await supabaseGetUser();
+      if (!user?.id) return;
+      const queue = safeGetJSON('walja_report_queue');
+      let changed = false;
+      queue.forEach(r => {
+        if (!r.user_id) {
+          r.user_id = user.id;
+          r.anonymous = false;
+          changed = true;
+        }
+      });
+      if (changed) safeSetJSON('walja_report_queue', queue);
     }
     async function syncReportQueue() {
       if (syncInProgress) return false;

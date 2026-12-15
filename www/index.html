@@ -4511,6 +4511,7 @@
       }
     }
 
+    let syncInProgress = false;
     async function getSyncStats() {
       const queue = safeGetJSON('walja_report_queue');
       const local = safeGetJSON('walja_reports');
@@ -4524,10 +4525,11 @@
     }
 
     async function reassignPendingReports() {
-      if (typeof supabaseGetUser !== 'function') return;
+      if (typeof supabaseGetUser !== 'function') return false;
       const user = await supabaseGetUser();
-      if (!user?.id) return;
+      if (!user?.id) return false;
       const queue = safeGetJSON('walja_report_queue');
+      const local = safeGetJSON('walja_reports');
       let changed = false;
       queue.forEach(r => {
         if (!r.user_id) {
@@ -4536,7 +4538,19 @@
           changed = true;
         }
       });
-      if (changed) safeSetJSON('walja_report_queue', queue);
+      local.forEach(r => {
+        if (!r.user_id) {
+          r.user_id = user.id;
+          r.anonymous = false;
+          changed = true;
+        }
+      });
+      if (changed) {
+        const qSaved = safeSetJSON('walja_report_queue', queue);
+        const lSaved = safeSetJSON('walja_reports', local);
+        return qSaved && lSaved;
+      }
+      return true;
     }
     async function syncReportQueue() {
       if (syncInProgress) return false;

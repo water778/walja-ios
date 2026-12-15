@@ -4558,17 +4558,19 @@
       const userKey = user.id;
       const consentedIds = await idbGet('walja_consented_ids_' + userKey, []);
       const rejectedIds = await idbGet('walja_rejected_ids_' + userKey, []);
+      const legacyRejected = await idbGet('walja_rejected_ids_legacy', []);
+      const allRejected = [...new Set([...rejectedIds, ...legacyRejected])];
       if (!consentedIds.length) return true;
 
-      // Capture user id at start to detect account switch
       const expectedUserId = user.id;
 
+      // Single transaction: update queue, reports, and clear consented
       const success = await idbMultiUpdate([
         {
           key: 'walja_report_queue',
           fallback: [],
           updater: (queue) => queue.map(r => {
-            if (!r.user_id && consentedIds.includes(r.client_id) && !rejectedIds.includes(r.client_id)) {
+            if (!r.user_id && consentedIds.includes(r.client_id) && !allRejected.includes(r.client_id)) {
               return { ...r, user_id: expectedUserId, anonymous: false };
             }
             return r;
@@ -4578,23 +4580,27 @@
           key: 'walja_reports',
           fallback: [],
           updater: (local) => local.map(r => {
-            if (!r.user_id && consentedIds.includes(r.client_id) && !rejectedIds.includes(r.client_id)) {
+            if (!r.user_id && consentedIds.includes(r.client_id) && !allRejected.includes(r.client_id)) {
               return { ...r, user_id: expectedUserId, anonymous: false };
             }
             return r;
           })
+        },
+        {
+          key: 'walja_consented_ids_' + userKey,
+          fallback: [],
+          updater: () => []
         }
       ]);
 
       if (!success) return false;
 
-      // Verify user did not change before clearing consented list
+      // Verify identity (including anonymous → logged-in transition)
       const currentUser = await supabaseGetUser();
       if (!currentUser || currentUser.id !== expectedUserId) {
-        console.warn('Account switched during reassignment; consent list retained');
+        console.warn('Account changed during reassignment');
         return false;
       }
-      await idbSet('walja_consented_ids_' + userKey, []);
       return true;
     }
 
@@ -4733,7 +4739,9 @@
       const userKey = (typeof supabaseGetUser === 'function' && (await supabaseGetUser())?.id) || 'anonymous';
       const rejectedKey = 'walja_rejected_ids_' + userKey;
       const rejectedIds = await idbGet(rejectedKey, []);
-      const anonymousReports = queue.filter(r => !r.user_id && !rejectedIds.includes(r.client_id));
+      const legacyRejected = await idbGet('walja_rejected_ids_legacy', []);
+      const allRejected = [...new Set([...rejectedIds, ...legacyRejected])];
+      const anonymousReports = queue.filter(r => !r.user_id && !allRejected.includes(r.client_id));
       if (anonymousReports.length > 0) {
         const t = { ...(translations.en || {}), ...(translations[currentLang] || {}) };
         const consent = confirm((t.reassignConsent || 'You have') + ' ' + anonymousReports.length + ' ' + (t.anonymousReports || 'anonymous reports. Assign them to your account?'));
@@ -4939,24 +4947,45 @@
       }
     }
 
-    // Web Locks API with IDB lease fallback
+    // Web Locks API with atomic IDB lease fallback
+    let lockRenewInterval = null;
     async function acquireSyncLock(callback) {
+      if (!migrationDone) return false;
       if (navigator.locks) {
         return navigator.locks.request('walja_sync_lock', { ifAvailable: true }, async (lock) => {
           if (!lock) return false;
           return await callback();
         });
       }
-      // Fallback: IDB lease lock with 30s expiry
+      // Atomic IDB lease with ownerToken
       const lockKey = 'walja_sync_lease';
-      const now = Date.now();
-      const existing = await idbGet(lockKey, null);
-      if (existing && existing.expires > now) return false;
-      await idbSet(lockKey, { expires: now + 30000 });
+      const ownerToken = Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+      const acquired = await idbUpdate(lockKey, (existing) => {
+        const now = Date.now();
+        if (existing && existing.expires > now) return existing; // already held
+        return { owner: ownerToken, expires: now + 30000 };
+      }, null);
+      if (!acquired) return false;
+      const current = await idbGet(lockKey, null);
+      if (!current || current.owner !== ownerToken) return false;
+
+      // Renew every 10s
+      lockRenewInterval = setInterval(async () => {
+        await idbUpdate(lockKey, (ex) => {
+          if (ex && ex.owner === ownerToken) return { ...ex, expires: Date.now() + 30000 };
+          return ex;
+        }, null);
+      }, 10000);
+
       try {
         return await callback();
       } finally {
-        await idbSet(lockKey, null);
+        clearInterval(lockRenewInterval);
+        // Release only if we still own it
+        await idbUpdate(lockKey, (ex) => {
+          if (ex && ex.owner === ownerToken) return null;
+          return ex;
+        }, null);
       }
     }
 
@@ -5694,7 +5723,7 @@
     function closeModal() { document.getElementById('modal').classList.remove('open'); }
 
     // Initialize
-    window.addEventListener('online', () => { syncReportQueue(); });
+    window.addEventListener('online', () => { if (migrationDone) syncReportQueue(); });
     // Wait for migration before any sync
     (async () => {
       await migrateToIDB();

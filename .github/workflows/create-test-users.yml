@@ -1,0 +1,107 @@
+name: Create Test Users (walja-test only)
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  create-users:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+
+      - name: Install pinned dependencies
+        run: npm ci
+
+      - name: Verify target project and secrets
+        env:
+          ROLE_KEY: ${{ secrets.SUPABASE_TEST_SERVICE_ROLE_KEY }}
+          PASS_A: ${{ secrets.TEST_USER_A_PASSWORD }}
+          PASS_B: ${{ secrets.TEST_USER_B_PASSWORD }}
+        run: |
+          echo "Target project: vuuvcffklnyxrmebvrwa (walja-test only)"
+          if [[ -z "$ROLE_KEY" ]]; then
+            echo "Missing SUPABASE_TEST_SERVICE_ROLE_KEY"
+            exit 1
+          fi
+          if [[ -z "$PASS_A" || -z "$PASS_B" ]]; then
+            echo "Missing password secrets"
+            exit 1
+          fi
+          if [[ "$PASS_A" == "$PASS_B" ]]; then
+            echo "Passwords must be different"
+            exit 1
+          fi
+          echo "Secrets present and passwords differ (not printed)"
+
+      - name: Create confirmed test users
+        env:
+          SUPABASE_URL: https://vuuvcffklnyxrmebvrwa.supabase.co
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_TEST_SERVICE_ROLE_KEY }}
+          PASS_A: ${{ secrets.TEST_USER_A_PASSWORD }}
+          PASS_B: ${{ secrets.TEST_USER_B_PASSWORD }}
+        run: |
+          node -e '
+            const { createClient } = require("@supabase/supabase-js");
+            const admin = createClient(process.env.SUPABASE_URL, process.env.SUPABASE_SERVICE_ROLE_KEY, {
+              auth: { autoRefreshToken: false, persistSession: false },
+              realtime: { transport: require("ws") }
+            });
+            async function ensureUser(email, password) {
+              const { data, error } = await admin.auth.admin.createUser({
+                email,
+                password,
+                email_confirm: true
+              });
+              if (error && /already/i.test(error.message || "")) {
+                console.log(email + " already exists");
+                return;
+              }
+              if (error) {
+                console.error(email + " create failed");
+                process.exit(1);
+              }
+              console.log(email + " created");
+            }
+            (async () => {
+              await ensureUser("testa@example.com", process.env.PASS_A);
+              await ensureUser("testb@example.com", process.env.PASS_B);
+              console.log("Users ready");
+            })();
+          '
+
+      - name: Verify login with anon key
+        env:
+          SUPABASE_URL: https://vuuvcffklnyxrmebvrwa.supabase.co
+          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+          PASS_A: ${{ secrets.TEST_USER_A_PASSWORD }}
+          PASS_B: ${{ secrets.TEST_USER_B_PASSWORD }}
+        run: |
+          node -e '
+            const { createClient } = require("@supabase/supabase-js");
+            const client = createClient(process.env.SUPABASE_URL, process.env.SUPABASE_ANON_KEY, {
+              realtime: { transport: require("ws") }
+            });
+            async function tryLogin(email, password) {
+              const { data, error } = await client.auth.signInWithPassword({ email, password });
+              if (error) {
+                console.error(email + " login failed");
+                process.exit(1);
+              }
+              console.log(email + " login OK");
+              await client.auth.signOut();
+            }
+            (async () => {
+              await tryLogin("testa@example.com", process.env.PASS_A);
+              await tryLogin("testb@example.com", process.env.PASS_B);
+              console.log("Both accounts can sign in");
+            })();
+          '

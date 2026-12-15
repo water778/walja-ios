@@ -4465,11 +4465,16 @@
           report.answers[id] = sel ? sel.value : 'unknown';
         });
 
-        // Save to local queue first
+        // Save to local queue first — verify success
         let queue = safeGetJSON('walja_report_queue');
         if (!queue.some(r => r.client_id === clientId)) {
           queue.push(report);
-          safeSetJSON('walja_report_queue', queue);
+          const queued = safeSetJSON('walja_report_queue', queue);
+          if (!queued) {
+            const t = { ...(translations.en || {}), ...(translations[currentLang] || {}) };
+            if (resultEl) resultEl.innerHTML = '<strong style="color:#c0392b;">' + (t.errorSavingReport || 'Error saving report.') + '</strong>';
+            return;
+          }
         }
 
         // Try sync
@@ -4496,17 +4501,21 @@
       if (syncInProgress) return false;
       syncInProgress = true;
       try {
-        const queue = safeGetJSON('walja_report_queue');
-        if (!queue.length) return true;
+        const initialQueue = safeGetJSON('walja_report_queue');
+        if (!initialQueue.length) return true;
         if (typeof supabaseSaveBeachReport !== 'function') return false;
         
-        const remaining = [];
-        for (const report of queue) {
+        const syncedIds = new Set();
+        for (const report of initialQueue) {
           const result = await supabaseSaveBeachReport(report);
-          if (result.error && !result.duplicate) {
-            remaining.push(report);
+          if (!result.error || result.duplicate) {
+            syncedIds.add(report.client_id);
           }
         }
+        
+        // Re-read queue to preserve any reports added during sync
+        const currentQueue = safeGetJSON('walja_report_queue');
+        const remaining = currentQueue.filter(r => !syncedIds.has(r.client_id));
         const saved = safeSetJSON('walja_report_queue', remaining);
         return saved && remaining.length === 0;
       } finally {
